@@ -611,6 +611,11 @@ def test_checkout_observes_the_current_initial_offer_at_grant_time(
     "shape",
     [
         "exact",
+        "css-spacing",
+        "disabled-cancel",
+        "aria-disabled-ok",
+        "covered-ok",
+        "wrong-route",
         "extra",
         "double-period",
         "duplicate",
@@ -636,6 +641,21 @@ def test_only_a_unique_visible_fullscreen_permission_can_get_ok(
             location.hash = '#/desktop';
             const modal = document.querySelector('.modal-content');
             const body = modal.querySelector('section');
+            const accept = modal.querySelector('#okDialogBtn');
+            const decline = modal.querySelector('#cancelDialogBtn');
+            if (shape === 'css-spacing') {
+                // Same visible controls. Only the source of the gap between them changes.
+                accept.nextSibling.remove();
+                decline.style.marginLeft = '16px';
+            }
+            if (shape === 'disabled-cancel') decline.disabled = true;
+            if (shape === 'aria-disabled-ok') accept.setAttribute('aria-disabled', 'true');
+            if (shape === 'covered-ok') {
+                const overlay = document.createElement('div');
+                overlay.style.cssText = 'position:fixed;inset:0;z-index:5;background:white';
+                document.body.append(overlay);
+            }
+            if (shape === 'wrong-route') location.hash = '#/launchitems';
             if (shape === 'extra') body.append(' Discard changes?');
             if (shape === 'double-period') body.append('.');
             if (shape === 'duplicate') document.body.append(modal.cloneNode(true));
@@ -661,9 +681,48 @@ def test_only_a_unique_visible_fullscreen_permission_can_get_ok(
     )
     client._checkout_fullscreen_grant_pending = True
     deadline = time.monotonic() + FAST.action_ms / 1000
-    assert client._grant_checkout_fullscreen(page, deadline) is (shape == "exact")
+    expected = shape in {"exact", "css-spacing"}
+    assert client._grant_checkout_fullscreen(page, deadline) is expected
     assert not client._grant_checkout_fullscreen(page, deadline)
-    assert page.evaluate("window.grants") == int(shape == "exact")
+    assert page.evaluate("window.grants") == int(expected)
+
+
+def test_a_visible_modal_without_buttons_blocks_windows_input(
+    make_client: Callable[..., PlaywrightHorizonClient],
+    portal: Portal,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    portal.state.session = "disconnected"
+    portal.state.paint_desktop = "rgb(0, 120, 215)"
+    portal.state.run_already_open = True
+    client = make_client(run_kind=RunKind.CHECKOUT)
+    client.login()
+    page = client._live_page()
+    real_wait = page.wait_for_timeout
+    presses: list[str] = []
+
+    def show_modal_after_run(timeout: float) -> None:
+        real_wait(timeout)
+        if timeout == 2_000:
+            page.evaluate(
+                """() => {
+                    const dialog = document.querySelector('#dialog');
+                    dialog.querySelectorAll('button').forEach(button => button.remove());
+                    dialog.hidden = false;
+                }"""
+            )
+
+    monkeypatch.setattr(page, "wait_for_timeout", show_modal_after_run)
+    monkeypatch.setattr(page.keyboard, "press", presses.append)
+
+    fails_with(Reason.LOGOFF_NOT_CONFIRMED, lambda: client.log_off(DESKTOP))
+
+    assert page.locator("#dialog .modal-content").is_visible()
+    assert page.locator("#dialog button").count() == 0
+    assert portal.state.events.count("fullscreen-accepted") == 1
+    assert presses == []
+    assert "windows-sign-out" not in portal.state.events
+    assert "kill-session" not in portal.state.events
 
 
 def test_log_off_never_accepts_ok_on_another_initial_dialog(

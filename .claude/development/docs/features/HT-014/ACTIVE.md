@@ -1,13 +1,13 @@
 # ACTIVE: HT-014 — Confirm sign-out and deliver run reports
 
 > **Last updated:** 2026-12-15
-> **Phase:** Development
+> **Phase:** Review
 
 ---
 
 ## Current Bead
 
-**Bead:** ht-dr9 — repeat independent verification
+**Bead:** ht-dua — review Fullscreen and menu controls
 **Goal:** Recover a fresh sign-out verdict and retry safe report deliveries.
 **Done when:** The approved scenarios pass together, review and documentation are complete, and the owner has verified a separately authorised live run.
 
@@ -36,8 +36,8 @@
 | ht-e30 | Done | Independent re-review returned OK. Both major findings were resolved. |
 | ht-rgr | Done | Checked 20 relative links, all eight approved scenario names and 21 adapter scenario references. Updated the operating guide and six specifications. |
 | ht-6ey | Done | Exact title, sentence, button ownership, visibility, click safety and CSS-only spacing covered. 2,180 tests passed on Linux with eleven tool skips. |
-| ht-dr9 | ready | Verify the corrected guard and preserve the independent regressions. |
-| ht-dua | blocked | Safety review. |
+| ht-dr9 | Done | Added six independent controls and confirmed the final isolated source digest. |
+| ht-dua | ready | Review the revised permission guard before further documentation. |
 | ht-5u2 | blocked | Documentation. |
 
 ## Notes

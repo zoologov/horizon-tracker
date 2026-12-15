@@ -121,8 +121,10 @@ The dedicated dialog fixture reproduced the missing message ID and optional peri
 
 Independent testing caught an overly strict spacing assumption. The recognizer now handles controls separated solely by CSS. All 13 identity checks and the full Linux suite passed. The live host did not receive this correction.
 
+The verifier tested disabled and covered controls, CSS-only spacing, missing buttons and wrong-route handling independently. Each of the eleven Docker tooling skips passed on macOS. The final browser check remains a fixture result.
+
 ## Current Phase
 
-- **Phase:** Development
-- **Current bead:** ht-dr9 — repeat independent verification
+- **Phase:** Review
+- **Current bead:** ht-dua — review Fullscreen and menu controls
 - **Blockers:** No dependency blockers. Live validation requires a separate owner decision.
