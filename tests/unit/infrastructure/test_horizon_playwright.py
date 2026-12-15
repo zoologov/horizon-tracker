@@ -451,3 +451,26 @@ def test_a_broken_item_read_does_not_authorise_another_desktop_action(
     assert not recovered.keyboard.press.called
     assert isinstance(client.open_desktop, Mock)
     client.open_desktop.assert_called_once_with(DESKTOP)
+
+
+def test_a_stale_hidden_item_cannot_confirm_status_after_a_silent_login_redirect(
+    client: adapter.PlaywrightHorizonClient, page: Mock, recovered: Mock
+) -> None:
+    """The old menu still answers, but the freshly authenticated list has a session."""
+    client.log_off(DESKTOP)
+
+    def stale_item(*args: object, **kwargs: object) -> str:
+        page.url = PORTAL + adapter.LOGIN_ROUTE
+        return ""
+
+    page.locator(adapter.LOGOFF_MENU_ITEM).get_attribute.side_effect = stale_item
+    recovered.locator(adapter.LOGOFF_MENU_ITEM).get_attribute.return_value = None
+
+    state = client.desktop_status(DESKTOP).state
+
+    assert state is SessionState.DISCONNECTED
+    recovered.goto.assert_called_once()
+    assert page.keyboard.press.call_args_list == [call("Control+A"), call("Enter")]
+    recovered.keyboard.press.assert_not_called()
+    assert isinstance(client.open_desktop, Mock)
+    client.open_desktop.assert_called_once_with(DESKTOP)

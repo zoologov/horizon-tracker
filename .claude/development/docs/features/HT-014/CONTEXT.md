@@ -102,8 +102,10 @@ Development snapshot 105c9a6 passed 2,140 cases with three skips in isolated Lin
 
 Review ht-e4v found two major issues. The first correction extends the existing recovery allowance to a lost page during either menu read or the poll wait. The other rejects duplicate Telegram fields before JSON decoding can hide a contradiction. The production timeout and public contracts stay fixed.
 
+After corrections, 106 focused checks passed. A full Linux run reported 2,164 passed, three skipped and one late screenshot failure. Its test-only deadline was aligned with the other deliberate broker lag scenario. Four affected cases passed three consecutive times on the final fixture under Linux coverage. Production settings remain unchanged.
+
 ## Current Phase
 
-- **Phase:** Development
-- **Current bead:** ht-5d3 — verify the review corrections
+- **Phase:** Review
+- **Current bead:** ht-e30 — independent re-review
 - **Blockers:** No dependency blockers. Live validation requires a separate owner decision.

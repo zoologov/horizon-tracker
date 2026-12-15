@@ -619,3 +619,25 @@ def test_raw_errors_responses_and_urls_never_reach_a_log(
         "simulated failure",
     ):
         assert value not in logged
+
+
+def test_a_duplicate_field_after_a_connection_retry_stops_photo_delivery(
+    screenshot: Path, clock: LocalTime, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A contradictory reply on the second attempt cannot authorise a text fallback."""
+
+    def recover(request: httpx.Request) -> httpx.Response:
+        if len(api.requests) == 1:
+            raise httpx.ConnectTimeout("unavailable", request=request)
+        return httpx.Response(200, content=b'{"ok":false,"parameters":{"x":1,"x":2}}')
+
+    api = BotApi({"sendPhoto": recover})
+    caplog.set_level(logging.INFO)
+
+    _notifier(api).send(_failure_with_screenshot(screenshot))
+
+    assert api.methods == ["sendPhoto", "sendPhoto"]
+    assert clock.sleeps == [1]
+    result = _terminal(caplog)
+    assert "outcome=uncertain" in result
+    assert "photo_attempts=2 text_attempts=0" in result
