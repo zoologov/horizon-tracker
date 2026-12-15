@@ -1,13 +1,13 @@
 # ACTIVE: HT-014 — Confirm sign-out and deliver run reports
 
 > **Last updated:** 2026-12-15
-> **Phase:** Review
+> **Phase:** Development
 
 ---
 
 ## Current Bead
 
-**Bead:** ht-fpl — independently review the input protections
+**Bead:** ht-dik — verify the confirmation transition
 **Goal:** Recover a fresh sign-out verdict and retry safe report deliveries.
 **Done when:** The approved scenarios pass together, review and documentation are complete, and the owner has verified a separately authorised live run.
 
@@ -41,7 +41,10 @@
 | ht-5u2 | blocked | Documentation. |
 | ht-3hw | Done | Fail closed on interrupted input, require visible controls to disappear and ignore decorative SVG. |
 | ht-7xb | Done | Seven independent browser probes passed. All 11 missing Docker tool checks passed on macOS. |
-| ht-fpl | ready | Review the input and dismissal correction. |
+| ht-fpl | Done | Original two findings fixed. The last post-dispatch guard lookup exposed a new major issue. |
+| ht-x4o | Done | Eight deterministic tests cover dismissal, loss and the negative controls. |
+| ht-dik | in progress | Verify the post-dispatch behavior separately. |
+| ht-6rq | blocked | Independently verify the race correction. |
 
 ## Notes
 

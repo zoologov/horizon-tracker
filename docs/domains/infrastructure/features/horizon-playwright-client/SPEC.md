@@ -302,8 +302,19 @@ incorrect or absent title. A new staged check requires separate approval.
 
 #### Confirming the broker result
 
-After the one Enter, `log_off` starts a monotonic deadline from `logoff_confirm_ms`
-(60 seconds by default). Each poll reads a fresh list from a reload of
+As soon as the single Enter returns, `log_off` starts the monotonic
+`logoff_confirm_ms` budget (60 seconds by default). While the desktop route
+remains open, it checks whether the guard allowed Enter. An explicit refusal
+ends the attempt, even if the page then closes. A Playwright error on the same
+live desktop also ends the attempt.
+
+If the document disappears during this final check, the adapter verifies that
+the page closed or left `#/desktop`. It then logs `Horizon desktop left during
+Enter check` and continues with read-only broker verification. The time spent
+checking the guard counts against the original deadline. The same single login
+allowance applies, and Windows receives no more input in this attempt.
+
+Each poll reads a fresh list from a reload of
 `#/launchitems` or a recovery login. A route change alone can display the client's
 cached list. The adapter waits for the desktop route to change before reloading,
 because reloading `#/desktop` could start another Blast connection.
@@ -637,7 +648,9 @@ The scripted checks in `tests/unit/infrastructure/test_horizon_playwright.py`
 use a controlled clock and Playwright page doubles. They exercise timeout caps,
 redaction, late evidence, repeated session loss, a stalled login, a slow route
 transition, a screenshot timeout and loss of the page before the public status read.
-The tests close a page or return to the login route while reading either menu
+The final guard checks cover page closure, a return to the list or login route,
+a blocked Enter, a live-page error, a spent deadline and missing menu evidence.
+The tests also close a page or return to the login route while reading either menu
 and during the polling pause. They count desktop openings and Windows key presses,
 bound the second login by the remaining time and exercise refusal and repeated loss.
 A silent redirect during the status read leaves the old hidden item readable. The test

@@ -524,3 +524,100 @@ def test_an_interrupted_command_stops_at_the_first_failed_input_check(
     assert guard.evaluate.call_args == call("g => g.close()")
     guard.dispose.assert_called_once_with()
     page.reload.assert_not_called()
+
+
+@pytest.fixture
+def dispatch_probe(page: Mock, monkeypatch: pytest.MonkeyPatch) -> Mock:
+    """Keep the desktop route after Enter until the last guard check is underway."""
+    surface = Mock(spec=Locator)
+    monkeypatch.setattr(adapter, "_largest_surface", lambda _: surface)
+    probe = Mock()
+
+    def press(key: str) -> None:
+        if key == "Enter":
+            page.url = PORTAL + adapter.DESKTOP_ROUTE
+
+    def evaluate(expression: str) -> bool:
+        if expression == "g => g.sent()":
+            return bool(probe())
+        return True
+
+    page.keyboard.press.side_effect = press
+    surface.evaluate_handle.return_value.evaluate.side_effect = evaluate
+    return probe
+
+
+@pytest.mark.parametrize("transition", ["closed", "list", "login"])
+def test_document_loss_during_the_dispatch_probe_only_restarts_broker_reads(
+    client: adapter.PlaywrightHorizonClient,
+    page: Mock,
+    recovered: Mock,
+    clock: Clock,
+    dispatch_probe: Mock,
+    transition: str,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    def lose_document() -> None:
+        clock.advance(500)
+        if transition == "closed":
+            page.is_closed.return_value = True
+        else:
+            route = adapter.LAUNCH_ITEMS_ROUTE if transition == "list" else adapter.LOGIN_ROUTE
+            page.url = PORTAL + route
+        raise PlaywrightError(f"execution context gone {PASSWORD}")
+
+    dispatch_probe.side_effect = lose_document
+    page.locator(adapter.LOGOFF_MENU_ITEM).get_attribute.side_effect = [None, "", ""]
+    with caplog.at_level(logging.INFO):
+        client.log_off(DESKTOP)
+        assert client.desktop_status(DESKTOP).state is SessionState.NO_SESSION
+
+    dispatch_probe.assert_called_once_with()
+    if transition == "list":
+        page.reload.assert_called_once()
+        recovered.goto.assert_not_called()
+    else:
+        recovered.goto.assert_called_once()
+        assert 0 < recovered.goto.call_args.kwargs["timeout"] <= FAST.logoff_confirm_ms - 500
+    assert PASSWORD not in caplog.text
+    assert page.keyboard.press.call_args_list == [call("Control+A"), call("Enter")]
+    recovered.keyboard.press.assert_not_called()
+    assert isinstance(client.open_desktop, Mock)
+    client.open_desktop.assert_called_once_with(DESKTOP)
+
+
+@pytest.mark.parametrize(
+    "fault", ["blocked", "blocked-then-closed", "live-error", "late", "missing"]
+)
+def test_dispatch_probe_cannot_bypass_refusal_or_required_evidence(
+    client: adapter.PlaywrightHorizonClient,
+    page: Mock,
+    recovered: Mock,
+    clock: Clock,
+    dispatch_probe: Mock,
+    fault: str,
+) -> None:
+    def fail_probe() -> bool:
+        if fault != "live-error" and fault != "blocked":
+            page.is_closed.return_value = True
+        if fault.startswith("blocked"):
+            return False
+        if fault == "late":
+            clock.advance(FAST.logoff_confirm_ms)
+        raise PlaywrightError("guard unavailable")
+
+    dispatch_probe.side_effect = fail_probe
+    recovered.locator(adapter.LOGOFF_MENU_ITEM).get_attribute.side_effect = PlaywrightTimeoutError(
+        "no logoff item"
+    )
+    with pytest.raises(HorizonClientError) as caught:
+        client.log_off(DESKTOP)
+
+    assert caught.value.reason is Reason.LOGOFF_NOT_CONFIRMED
+    dispatch_probe.assert_called_once_with()
+    page.reload.assert_not_called()
+    assert recovered.goto.call_count == int(fault == "missing")
+    assert page.keyboard.press.call_args_list == [call("Control+A"), call("Enter")]
+    recovered.keyboard.press.assert_not_called()
+    assert isinstance(client.open_desktop, Mock)
+    client.open_desktop.assert_called_once_with(DESKTOP)

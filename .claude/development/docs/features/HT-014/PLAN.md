@@ -31,13 +31,16 @@ graph TD
     B16 --> B18[BEAD-18 Input and dismissal]
     B18 --> B19[BEAD-19 Verification]
     B19 --> B20[BEAD-20 Re-review]
-    B20 --> B17[BEAD-17 Documentation]
+    B20 --> B21[BEAD-21 Post-dispatch recovery]
+    B21 --> B22[BEAD-22 Verification]
+    B22 --> B23[BEAD-23 Re-review]
+    B23 --> B17[BEAD-17 Documentation]
     B17 --> G[Combined checks]
     G --> V[Owner-approved VPS validation]
     V --> PR[One pull request]
 ```
 
-**Critical path:** The longer of BEAD-05 and BEAD-06 → BEAD-07 → BEAD-08 → BEAD-10 and BEAD-11 → BEAD-12 → BEAD-13 → BEAD-09 → BEAD-14 → BEAD-15 → BEAD-16 → BEAD-18 → BEAD-19 → BEAD-20 → BEAD-17 →
+**Critical path:** The longer of BEAD-05 and BEAD-06 → BEAD-07 → BEAD-08 → BEAD-10 and BEAD-11 → BEAD-12 → BEAD-13 → BEAD-09 → BEAD-14 → BEAD-15 → BEAD-16 → BEAD-18 → BEAD-19 → BEAD-20 → BEAD-21 → BEAD-22 → BEAD-23 → BEAD-17 →
 combined checks → authorised VPS validation → PR. The two development beads have no
 dependency on each other. Confirm concurrency through `beadloom waves` before launch.
 
@@ -57,10 +60,13 @@ dependency on each other. Confirm concurrency through `beadloom waves` before la
 | BEAD-14 | ht-6ey | Recognise the initial Fullscreen permission without a message ID | P1 | 09 |
 | BEAD-15 | ht-dr9 | Check identity, timing, dismissal and retained focus | P1 | 14 |
 | BEAD-16 | ht-dua | Review the initial grant and input safety | P1 | 15 |
-| BEAD-17 | ht-5u2 | Document the observed blocker and revised handling | P1 | 16, 20 |
+| BEAD-17 | ht-5u2 | Document the observed blocker and revised handling | P1 | 16, 20, 23 |
 | BEAD-18 | ht-3hw | Guard interrupted command input and dialog dismissal | P1 | 16 |
 | BEAD-19 | ht-7xb | Independently test late overlays, clones and decoration | P1 | 18 |
 | BEAD-20 | ht-fpl | Re-review input and dismissal | P1 | 19 |
+| BEAD-21 | ht-x4o | Handle post-dispatch page loss during the evidence check | P1 | 20 |
+| BEAD-22 | ht-dik | Check loss, navigation, obstruction and refusal | P1 | 21 |
+| BEAD-23 | ht-6rq | Verify continued read-only recovery | P1 | 22 |
 
 ## Bead Details
 
@@ -260,3 +266,11 @@ approval policy and runtime budgets.
 ### BEAD-20: Repeat independent review
 
 Review both blockers and the decorative element case before unblocking documentation.
+
+## Post-dispatch review correction
+
+The second review found a race during inspection of the guard after Enter. BEAD-21
+must distinguish confirmed page loss or navigation from actual refusal and unrelated
+errors. Keep all required evidence, the original deadline and login quota. BEAD-22
+tests each outcome and verifies at most one Enter without additional Windows actions.
+BEAD-23 repeats independent review before the writer can proceed.

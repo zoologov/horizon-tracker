@@ -723,13 +723,18 @@ class PlaywrightHorizonClient:
                 return None
             page.keyboard.press("Enter")
             started = time.monotonic()
-            if (
-                not page.is_closed()
-                and _route(page.url) == DESKTOP_ROUTE
-                and not guard.evaluate("g => g.sent()")
-            ):
-                return None
-            return started
+            if page.is_closed() or _route(page.url) != DESKTOP_ROUTE:
+                return started
+            try:
+                sent = guard.evaluate("g => g.sent()")
+            except PlaywrightError:
+                # The original document can disappear during this final check.
+                # Only independent broker evidence can confirm the result.
+                if not page.is_closed() and _route(page.url) == DESKTOP_ROUTE:
+                    raise
+                logger.info("Horizon desktop left during Enter check")
+                return started
+            return started if sent else None
         finally:
             # Real sign-out may already have closed the page or replaced its document.
             with suppress(PlaywrightError):

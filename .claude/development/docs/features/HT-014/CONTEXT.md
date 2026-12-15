@@ -129,8 +129,12 @@ All seven new browser regressions failed on the earlier commit. The corrected ca
 
 The independent tester ran seven more browser probes with a local surface. All withheld Enter on interrupted input and released their temporary handlers after completion. A local delivered key event does not establish that Windows received it.
 
+The interruption safeguards passed their controls. Re-review found a further loss window during the post-dispatch guard read. The remaining correction must preserve all evidence requirements and allow read-only recovery only after verified page loss or navigation.
+
+After the Enter dispatch, confirmed page loss or navigation during guard inspection can continue into read-only broker confirmation. An explicitly blocked Enter and unrelated live-page errors remain failures. The deadline and single login allowance are unchanged.
+
 ## Current Phase
 
-- **Phase:** Review
-- **Current bead:** ht-fpl — independently review the input protections
+- **Phase:** Development
+- **Current bead:** ht-dik — verify the confirmation transition
 - **Blockers:** No dependency blockers. Live validation requires a separate owner decision.
