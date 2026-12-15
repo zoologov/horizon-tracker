@@ -7,7 +7,7 @@
 
 ## Current Bead
 
-**Bead:** ht-e30 — independent re-review
+**Bead:** ht-rgr — document the verified behavior
 **Goal:** Recover a fresh sign-out verdict and retry safe report deliveries.
 **Done when:** The approved scenarios pass together, review and documentation are complete, and the owner has verified a separately authorised live run.
 
@@ -31,8 +31,8 @@
 | ht-6dq | Done | Covered page and session loss during menu reads and the poll pause. |
 | ht-bik | Done | Reject repeated and conflicting fields before classifying delivery. |
 | ht-5d3 | Done | Verified both review findings with controlled regressions and preserved the two independent probes. |
-| ht-e30 | ready | Review the combined changes after correction. |
-| ht-rgr | blocked | Documentation requires the second review verdict. |
+| ht-e30 | Done | Independent re-review returned OK. Both major findings were resolved. |
+| ht-rgr | ready | Refresh operational guidance and confirm the contracts against both implementations. |
 
 ## Notes
 

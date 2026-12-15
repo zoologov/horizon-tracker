@@ -104,8 +104,10 @@ Review ht-e4v found two major issues. The first correction extends the existing 
 
 After corrections, 106 focused checks passed. A full Linux run reported 2,164 passed, three skipped and one late screenshot failure. Its test-only deadline was aligned with the other deliberate broker lag scenario. Four affected cases passed three consecutive times on the final fixture under Linux coverage. Production settings remain unchanged.
 
+The independent re-review verified the page-loss and duplicate-reply controls. Its verdict was OK. Record the verification scope explicitly. The working runtime remains at v1.1.6, and a separate decision is required for real validation.
+
 ## Current Phase
 
 - **Phase:** Review
-- **Current bead:** ht-e30 — independent re-review
+- **Current bead:** ht-rgr — document the verified behavior
 - **Blockers:** No dependency blockers. Live validation requires a separate owner decision.
