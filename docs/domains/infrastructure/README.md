@@ -34,6 +34,7 @@ Each feature has a `SPEC.md` (Purpose, How it works, Invariants, API, Testing):
   adapter skips page screenshots if login controls remain or the page cannot be
   inspected. Checkout checks one visible Fullscreen title, the exact permission
   sentence with an optional final period and both controls in the same modal.
+  It checks the two button labels independently of their visual spacing.
   It may grant the initial offer once even without a message ID. Morning and later
   dialogs remain Cancel-only. Confirmation requires the named tile and a present,
   hidden Log Off item. A status read closes any menu still visible on that tile

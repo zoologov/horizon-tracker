@@ -108,10 +108,11 @@ becomes ready receives no further Windows input and fails as `LOGOFF_NOT_CONFIRM
 Checkout can grant Fullscreen once, before Windows input, on `#/desktop`. A single
 visible `.modal-content` must contain separate visible elements for the title
 `Fullscreen` and the sentence `Click OK to grant permission for full screen.`
-The final period is optional. The comparison normalizes whitespace and requires
-the complete visible text to contain exactly that title, sentence, OK and Cancel in
-that order. Recognition works without `#dialogMessage` and without a specific
-heading class.
+The final period is optional. The adapter checks each button label separately.
+It removes only the trailing OK and Cancel labels from the normalized visible
+text, then requires the entire remainder to match the title and sentence. This
+works whether CSS or a text node provides the space between the buttons.
+Recognition works without `#dialogMessage` and without a specific heading class.
 
 The adapter checks the page for exactly one visible `#okDialogBtn` and one visible
 `#cancelDialogBtn`. Both must belong to that modal, bear the expected labels, be
@@ -629,7 +630,9 @@ recovery refusal, a list containing only a different desktop and a late dialog.
 
 The initial permission controls cover both accepted punctuation forms without
 a message ID, an absent or hidden title, a wrong title, extra wording, duplicate
-modals, a hidden decoy and a control outside the modal. The timing checks omit
+modals, a hidden decoy and a control outside the modal. Controls also exercise
+CSS-only spacing, disabled or covered buttons and a visible modal that loses
+both controls before input. The timing checks omit
 the offer, hide it or change its content immediately before the browser task.
 The fixture tests model these conditions without connecting to a live portal.
 

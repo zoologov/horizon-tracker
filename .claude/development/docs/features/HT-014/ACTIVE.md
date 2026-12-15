@@ -7,7 +7,7 @@
 
 ## Current Bead
 
-**Bead:** ht-dr9 — independently verify the initial permission
+**Bead:** ht-dr9 — repeat independent verification
 **Goal:** Recover a fresh sign-out verdict and retry safe report deliveries.
 **Done when:** The approved scenarios pass together, review and documentation are complete, and the owner has verified a separately authorised live run.
 
@@ -35,8 +35,8 @@
 | ht-5d3 | Done | Verified both review findings with controlled regressions and preserved the two independent probes. |
 | ht-e30 | Done | Independent re-review returned OK. Both major findings were resolved. |
 | ht-rgr | Done | Checked 20 relative links, all eight approved scenario names and 21 adapter scenario references. Updated the operating guide and six specifications. |
-| ht-6ey | Done | 14 initial controls and 3 menu checks passed before the full Docker rerun. Runtime settings stayed unchanged. |
-| ht-dr9 | ready | Independently check permission identity, timing and safe failure. |
+| ht-6ey | Done | Exact title, sentence, button ownership, visibility, click safety and CSS-only spacing covered. 2,180 tests passed on Linux with eleven tool skips. |
+| ht-dr9 | ready | Verify the corrected guard and preserve the independent regressions. |
 | ht-dua | blocked | Safety review. |
 | ht-5u2 | blocked | Documentation. |
 

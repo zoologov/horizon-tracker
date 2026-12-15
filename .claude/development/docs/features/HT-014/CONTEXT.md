@@ -119,8 +119,10 @@ Cancel for other dialogs and fail safely if the overlay cannot be dismissed.
 
 The dedicated dialog fixture reproduced the missing message ID and optional period. An open-menu regression also showed the follow-up desktop status could toggle stale controls. The corrected Docker suite on Ubuntu 24.04 passed 2,174 tests with eleven tooling skips and 98.49% coverage. The owner-confirmed screenshot establishes the wording and visible buttons. It does not establish the precise DOM structure.
 
+Independent testing caught an overly strict spacing assumption. The recognizer now handles controls separated solely by CSS. All 13 identity checks and the full Linux suite passed. The live host did not receive this correction.
+
 ## Current Phase
 
 - **Phase:** Development
-- **Current bead:** ht-dr9 — independently verify the initial permission
+- **Current bead:** ht-dr9 — repeat independent verification
 - **Blockers:** No dependency blockers. Live validation requires a separate owner decision.

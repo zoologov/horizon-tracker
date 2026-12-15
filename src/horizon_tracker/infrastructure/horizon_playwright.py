@@ -94,10 +94,12 @@ _GRANT_FULLSCREEN = r"""({route, modal, ok, cancel, permission}) => {
         !root.contains(accept) || !root.contains(decline) ||
         text(accept) !== "OK" || text(decline) !== "Cancel") return false;
 
-    const full = text(root);
+    // CSS margins do not insert spaces in innerText. Remove only the trailing
+    // labels verified above, then compare the entire remaining dialog copy.
+    const content = text(root).replace(/\s*OK\s*Cancel$/, "");
     const parts = Array.from(root.querySelectorAll("*")).filter(visible).map(text);
     if (!parts.includes("Fullscreen") || ![permission, permission + "."].some(sentence =>
-        parts.includes(sentence) && full === "Fullscreen " + sentence + " OK Cancel"
+        parts.includes(sentence) && content === "Fullscreen " + sentence
     )) return false;
 
     // A DOM click must not pass through an obstruction or a disabled control.
