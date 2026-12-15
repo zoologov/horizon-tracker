@@ -72,10 +72,13 @@ def windows_client(
     def click_with_fresh_list_interception(locator: Locator, *args: Any, **kwargs: Any) -> None:
         nonlocal fresh_list_click_held
         classes = locator.get_attribute("class") or ""
+        # Only the interception scenario needs the click held. The earlier offer
+        # may already have been cancelled when the adapter reaches the overflow.
         should_hold = (
             not fresh_list_click_held
             and "overflow-button" in classes
-            and fixture_portal.state.fullscreen_on_fresh_list_delay_ms > 0
+            and fixture_portal.state.fullscreen_on_fresh_list_delay_ms
+            == FRESH_LIST_CLICK_INTERCEPT_DELAY_MS
             and "windows-sign-out" in fixture_portal.state.events
         )
         if should_hold:

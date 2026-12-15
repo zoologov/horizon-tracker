@@ -44,7 +44,7 @@ name: Release
 # reaches the VPS and changes nothing, so a missing variable, an unreachable host or a
 # broken key stops the run before the first command that would leave the VPS
 # half-updated. The deploy summary names the tag, the version, the commit, the probe's
-# answer and the timers.
+# exit status and the timers.
 #
 # The token reads the repository only, except in two jobs, each of which says why:
 # publish writes the repository's releases, portal-deploy writes GitHub Pages.
@@ -342,13 +342,15 @@ jobs:
         # The tag's commit as verify resolved it - on a redeploy by hand not the run's own
         # commit, which is main's head - checked out by the clone's owner; `uv sync
         # --locked` fails on a stale lock instead of re-resolving (as bootstrap).
+        # A staged release or rollback may already have this verified commit locally.
         env:
           DEPLOY_SHA: ${{ needs.verify.outputs.sha }}
         run: |
           set -euo pipefail
           # shellcheck disable=SC2029 # DEPLOY_SHA is meant to expand here, on the runner.
           ssh vps "set -e; \
-            sudo -u horizon git -C /opt/horizon-tracker fetch --prune origin; \
+            sudo -u horizon git -C /opt/horizon-tracker cat-file -e '${DEPLOY_SHA}^{commit}' 2>/dev/null || \
+              sudo -u horizon git -C /opt/horizon-tracker fetch --prune origin; \
             sudo -u horizon git -C /opt/horizon-tracker checkout --detach '${DEPLOY_SHA}'; \
             sudo -u horizon bash -lc 'cd /opt/horizon-tracker && /usr/local/bin/uv sync --locked'"
 
@@ -471,18 +473,18 @@ jobs:
             systemctl list-timers 'horizon-*' --all --no-pager"
 
       - name: "Smoke: horizon probe"
-        # As horizon, with .env read by the same parser the timers use, like the manual runs
-        # of docs/guides/deployment.md. The probe never logs in; its exit code - 1 when
-        # settings, portal or Chrome FAILED - is the step's through systemd-run --wait and
-        # ssh (pipefail keeps it through tee).
-        # Its answer is kept for the summary: the probe prints no secret.
+        # The probe can include private absence dates, schedule and portal information.
+        # Keep both output streams out of Actions and preserve the SSH exit code.
         run: |
           set -euo pipefail
+          probe_rc=0
           ssh vps "systemd-run --quiet --pipe --wait --collect \
             --uid=horizon --gid=horizon \
             --working-directory=/opt/horizon-tracker \
             -p EnvironmentFile=/opt/horizon-tracker/.env \
-            /opt/horizon-tracker/.venv/bin/horizon probe" | tee "$RUNNER_TEMP/probe.txt"
+            /opt/horizon-tracker/.venv/bin/horizon probe" >/dev/null 2>&1 || probe_rc=$?
+          echo "$probe_rc" > "$RUNNER_TEMP/probe.exit"
+          exit "$probe_rc"
 
       - name: Deploy summary
         # Also after a red deploy: which release and commit were meant, what the probe said
@@ -508,8 +510,12 @@ jobs:
             echo "#### horizon probe"
             echo
             echo '```text'
-            if [ -s "$RUNNER_TEMP/probe.txt" ]; then
-              cat "$RUNNER_TEMP/probe.txt"
+            if [ -s "$RUNNER_TEMP/probe.exit" ]; then
+              if [ "$(cat "$RUNNER_TEMP/probe.exit")" = 0 ]; then
+                echo "Probe passed"
+              else
+                echo "Probe failed. Run horizon probe on the VPS for details."
+              fi
             else
               echo "the probe did not run - an earlier step failed"
             fi

@@ -508,6 +508,41 @@ def vps_calls(log: Path) -> list[list[str]]:
     return [line.split("\t") for line in log.read_text(encoding="utf-8").splitlines()]
 
 
+@pytest.mark.skipif(BASH is None, reason="bash absent")
+@pytest.mark.parametrize(("present", "fetch_rc"), [(True, 1), (False, 0), (False, 1)])
+def test_deployment_needs_git_network_only_for_missing_commits(
+    tmp_path: Path, present: bool, fetch_rc: int
+) -> None:
+    path, log = executing_ssh(tmp_path)
+    sudo = tmp_path / "vps-bin" / "sudo"
+    sudo.write_text(
+        """#!/bin/sh
+echo "$*" >> "$VPS_LOG"
+case "$*" in
+    *cat-file*) exit "$PROBE_RC" ;;
+    *fetch*) exit "$FETCH_RC" ;;
+esac
+""",
+        encoding="utf-8",
+    )
+    sudo.chmod(0o755)
+    sha = "a" * 40
+    env = {
+        "VPS_LOG": str(log),
+        "PROBE_RC": str(int(not present)),
+        "FETCH_RC": str(fetch_rc),
+        "DEPLOY_SHA": sha,
+    }
+    result = run_step("Update the code", tmp_path, env, path)
+    calls = log.read_text(encoding="utf-8")
+    assert f"cat-file -e {sha}^{{commit}}" in calls
+    assert ("fetch --prune origin" in calls) is not present
+    proceed = present or fetch_rc == 0
+    assert (result.returncode == 0) is proceed
+    assert (f"checkout --detach {sha}" in calls) is proceed
+    assert ("uv sync --locked" in calls) is proceed
+
+
 def install_the_units(tmp_path: Path) -> list[list[str]]:
     """Run the step on the fake VPS; every ``install`` and ``systemctl`` call, in order."""
     path, log = executing_ssh(tmp_path)
@@ -715,10 +750,22 @@ def test_a_timer_without_a_zone_is_refused(tmp_path: Path) -> None:
     assert result.returncode == 1
 
 
-def test_the_probe_output_is_kept_for_the_summary() -> None:
-    text = script("Smoke: horizon probe")
-    assert '| tee "$RUNNER_TEMP/probe.txt"' in text
-    assert text.strip().startswith("set -euo pipefail"), "without pipefail tee hides the probe"
+@pytest.mark.skipif(BASH is None, reason="bash absent")
+@pytest.mark.parametrize("code", [0, 1, 255])
+def test_smoke_keeps_private_output_off_actions_and_preserves_exit(
+    tmp_path: Path, code: int
+) -> None:
+    private = "absences: sick leave 12.01, portal.example.test"
+    path, _ = with_fake_ssh(tmp_path)
+    ssh = tmp_path / "bin" / "ssh"
+    ssh.write_text(
+        f"#!/bin/sh\necho '{private}'\necho '{private}' >&2\nexit {code}\n", encoding="utf-8"
+    )
+    result = run_step("Smoke: horizon probe", tmp_path, {}, path)
+    assert result.returncode == code
+    assert private not in result.stdout + result.stderr
+    assert (tmp_path / "probe.exit").read_text(encoding="utf-8") == f"{code}\n"
+    assert not (tmp_path / "probe.txt").exists()
 
 
 def run_summary(
@@ -728,7 +775,7 @@ def run_summary(
     path, log = executing_ssh(tmp_path)
     summary = tmp_path / "summary.md"
     if probe is not None:
-        (tmp_path / "probe.txt").write_text(probe, encoding="utf-8")
+        (tmp_path / "probe.exit").write_text(probe, encoding="utf-8")
     step = step_named(release(), "deploy", SUMMARY)
     assert step["env"] == {
         "DEPLOY_SHA": VERIFIED % "sha",
@@ -761,18 +808,18 @@ def run_summary(
 def test_the_summary_names_the_tag_the_version_the_commit_the_probe_and_the_timers(
     tmp_path: Path,
 ) -> None:
-    result, summary = run_summary(tmp_path, "settings: ok\nportal: ok\n")
+    result, summary = run_summary(tmp_path, "0\n")
     assert result.returncode == 0, result.stderr
     assert "Tag: `v1.2.3`, version 1.2.3" in summary
     assert "0123456789abcdef0123456789abcdef01234567" in summary
     assert "https://github.com/example-owner/horizon-tracker/commit/0123456789abcdef" in summary
-    assert "settings: ok\nportal: ok" in summary
+    assert "Probe passed" in summary
     assert "horizon-checkin.timer" in summary
 
 
 @pytest.mark.skipif(BASH is None, reason="bash absent")
 def test_the_summary_shows_the_bots_state(tmp_path: Path) -> None:
-    result, summary = run_summary(tmp_path, "settings: ok\n")
+    result, summary = run_summary(tmp_path, "0\n")
     assert result.returncode == 0, result.stderr
     assert f"#### {BOT}" in summary
     assert "Active: active (running)" in summary
@@ -789,11 +836,22 @@ def test_the_summary_publishes_no_line_of_the_bots_journal() -> None:
 @pytest.mark.skipif(BASH is None, reason="bash absent")
 def test_a_bot_that_is_not_running_is_shown_and_fails_nothing(tmp_path: Path) -> None:
     # systemctl status exits 3 for an inactive unit; the summary reports, it does not judge.
-    result, summary = run_summary(tmp_path, "settings: ok\n", status_exit=3)
+    result, summary = run_summary(tmp_path, "0\n", status_exit=3)
     assert result.returncode == 0, result.stderr
     assert f"#### {BOT}" in summary
     assert "exit code 3" in summary
     assert "horizon-checkin.timer" in summary
+
+
+@pytest.mark.skipif(BASH is None, reason="bash absent")
+@pytest.mark.parametrize("result_text", ["1", "255", "private.example.test"])
+def test_summary_reports_probe_failure_without_echoing_data(
+    tmp_path: Path, result_text: str
+) -> None:
+    result, summary = run_summary(tmp_path, result_text)
+    assert result.returncode == 0
+    assert "Probe failed" in summary
+    assert "private.example.test" not in summary
 
 
 @pytest.mark.skipif(BASH is None, reason="bash absent")

@@ -384,7 +384,7 @@ never reaches the host, and a tag whose commit is not on `main` is refused befor
 Section 6.3 describes each step.
 
 After a green run, `.env` exists, the units are installed, and the deploy's summary shows
-the answer of `horizon probe`, the (still inactive) timers and `horizon-bot.service`
+the exit status of `horizon probe`, the (still inactive) timers and `horizon-bot.service`
 `active (running)`. From now on the bot answers in the report chat: send it `/help`.
 
 ### 4.2. Running `horizon` by hand
@@ -419,6 +419,8 @@ For a run that may outlast your SSH connection, start it inside `tmux` or `scree
 read the log file later.
 
 ### 4.3. `horizon probe`
+
+The Release job omits probe output from its logs and summary because it can include absence dates, the schedule and the portal address. Run `ht probe` on the host to inspect the individual checks.
 
 The probe never logs in to the portal. A healthy host prints five lines
 `<check>: ok - ...` (`settings`, `portal`, `calendar`, `chrome`, `absences`) and a sixth,
@@ -602,13 +604,13 @@ newest. Cutting the tag, and what each job checks, is in [`releasing.md`](releas
 |------|--------------------------|-----------|
 | `Set up SSH` | nothing: key and `known_hosts` from the secrets onto the runner, alias `vps`, `StrictHostKeyChecking yes` | - |
 | `Preflight: reach the VPS` | nothing: refuses first when `HORIZON_URL` or `HORIZON_DESKTOP` is unset, then `ssh vps true`, the clone `/opt/horizon-tracker/.git` exists, `sudo -n -u horizon true` | a missing variable (named); the host unreachable, a wrong key or `known_hosts`, no clone, `sudo` asking for a password - before any change |
-| `Update the code` | `git fetch --prune origin` and `checkout --detach <the tag's commit>` as `horizon`, then `uv sync --locked` as `horizon` | no access to the host or the repository; a local edit in the clone. A stale `uv.lock` stops earlier, at `verify` (`lock`) or at `gate` (CI's `uv sync --locked`). The sync here is a backstop |
+| `Update the code` | Check the verified commit locally with `git cat-file`. Fetch from origin only if missing. Run `git checkout --detach` at the verified SHA and `uv sync --locked` as `horizon` | no access to the host or the repository; a local edit in the clone. A stale `uv.lock` stops earlier, at `verify` (`lock`) or at `gate` (CI's `uv sync --locked`). The sync here is a backstop |
 | `Check the timers' time zone` | nothing: reads the `OnCalendar` lines of the timers just checked out | the timers fire in another zone than `HT_TIMEZONE` (both named) |
 | `Build .env` | nothing: the file is built on the runner | an empty required value - the step names the variable, never its value |
 | `Write .env` | `install -m 600 -o horizon -g horizon` from ssh's stdin into `.env.new`, then `mv -f` over `.env`; logs `horizon:horizon 600 .../.env` | - |
 | `Install the units` | the five units into `/etc/systemd/system` (0644), `daemon-reload`, `systemctl try-restart` of the timers, `systemctl try-restart` then `enable --now` of `horizon-bot.service`, `list-timers` | - |
 | `Smoke: horizon probe` | `horizon probe` as `horizon` through `systemd-run` with the `EnvironmentFile`, as in section 4.3; Chrome really starts | the probe's exit code: 1 on a configuration error or a FAILED `portal`, `chrome` or `absences` |
-| `Deploy summary` | `systemctl list-timers 'horizon-*'` and `systemctl status horizon-bot.service --no-pager --lines=0`; the run's summary names the tag, the version, the commit, the probe's answer (or that it did not run), the timers and the bot's state with the status's exit code; written after a red step too, not after a cancellation | no SSH to the host |
+| `Deploy summary` | `systemctl list-timers 'horizon-*'` and `systemctl status horizon-bot.service --no-pager --lines=0`; the run's summary names the tag, the version, the commit, a fixed probe status (passed, failed or not run), the timers and the bot's state with the status's exit code; written after a red step too, not after a cancellation | no SSH to the host |
 
 - **Timers.** `try-restart` restarts only timers that are already enabled; a deploy never
   enables them. Before section 5, `list-timers` shows them inactive - normal.
