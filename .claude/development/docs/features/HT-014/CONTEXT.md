@@ -98,8 +98,10 @@ timeout remains to be checked on a separately approved live run.
 
 The first independent check found that a stale login form could be captured after a route change. The developer reproduced that risk, required positive page safety evidence and kept recovery failure screenshots private. A fixed per-read limit capped by remaining time prevents late polling from forcing an unnecessary login. The two deliberate-stall positive fixtures allow six seconds. The production deadline and all deterministic negative controls remain unchanged.
 
+Development snapshot 105c9a6 passed 2,140 cases with three skips in isolated Linux on Chrome 159 at 98.50% total coverage. Three additional CLI checks passed separately on the same source. The owner has not approved live exercise of this candidate.
+
 ## Current Phase
 
-- **Phase:** Development
-- **Current bead:** ht-ys9 — verify the combined changes
+- **Phase:** Review
+- **Current bead:** ht-e4v — independent review
 - **Blockers:** No dependency blockers. Live validation requires a separate owner decision.

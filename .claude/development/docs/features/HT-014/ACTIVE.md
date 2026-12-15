@@ -1,13 +1,13 @@
 # ACTIVE: HT-014 — Confirm sign-out and deliver run reports
 
 > **Last updated:** 2026-12-15
-> **Phase:** Development
+> **Phase:** Review
 
 ---
 
 ## Current Bead
 
-**Bead:** ht-ys9 — verify the combined changes
+**Bead:** ht-e4v — independent review
 **Goal:** Recover a fresh sign-out verdict and retry safe report deliveries.
 **Done when:** The approved scenarios pass together, review and documentation are complete, and the owner has verified a separately authorised live run.
 
@@ -26,8 +26,8 @@
 |------|--------|---------|
 | ht-zxj | Done | Corrected stale-form recovery, screenshot privacy and late polling. All previously failing browser checks passed on the second combined Linux run. |
 | ht-2en | Done | Bounded Telegram recovery passed the independent adapter checks. The application-level result and public port are unchanged. |
-| ht-ys9 | In progress | Darwin CPython 3.12.12 passed 530 focused checks in the worktree and a separate checkout. Three new CLI cases failed on 25be313 and passed here. Awaiting combined Linux evidence. |
-| ht-e4v | blocked | Independent review follows verification. |
+| ht-ys9 | Done | Verified both adapters, including separate recovery, failure and skip outcomes. Three independent CLI regressions passed after failing against the old notifier. Linux and Darwin evidence is recorded in Beads. |
+| ht-e4v | ready | Independent review follows verification. |
 | ht-rgr | blocked | Documentation follows review. |
 
 ## Notes
