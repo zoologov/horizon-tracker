@@ -1,13 +1,13 @@
 # ACTIVE: HT-014 — Confirm sign-out and deliver run reports
 
 > **Last updated:** 2026-12-15
-> **Phase:** Review
+> **Phase:** Release
 
 ---
 
 ## Current Bead
 
-**Bead:** ht-51k — staged checkout verified, awaiting handover
+**Bead:** ht-51k — PR #31 merged, preparing v1.1.7
 **Goal:** Recover a fresh sign-out verdict and retry safe report deliveries.
 **Done when:** The approved scenarios pass together, review and documentation are complete, and the owner has verified a separately authorised live run.
 
@@ -23,7 +23,8 @@
 - [x] Corrected the Fullscreen permission check after the failed live run. Independent testing covered hidden controls, interrupted input, post-dispatch loss and ambiguous prompts.
 - [x] Final independent review returned OK after two correction loops. Documentation reflects fixture evidence only.
 - [x] Staged b056212 outside the production checkout with owner approval. Verified the existing session ended within one application attempt. The owner received the fallback text.
-- [ ] Verify the external attendance record separately and obtain the publication decision. No release.
+- [x] PR #31 merged at `5806f63` after all eight checks passed. The owner authorised release v1.1.7.
+- [ ] Merge the separate release PR after CI, tag its merge commit and verify deployment, packages and documentation.
 
 ## Results
 
