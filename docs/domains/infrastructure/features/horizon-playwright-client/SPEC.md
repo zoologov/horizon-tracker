@@ -124,9 +124,11 @@ If the desktop opens before the offer, the adapter waits up to `action_ms` for
 a visible modal or either control. Absence, disappearance and rejection consume
 the initial opportunity. A visible unknown dialog gets Cancel only. An unresolved
 modal blocks input even if both buttons vanish. After a grant, the adapter waits
-for both buttons and the modal to hide before checking the painted surface and
-restoring focus. Morning and all later offers remain Cancel-only. The initial
-offer logs distinguish grant, refusal and absence without recording screen text.
+within the same deadline for no visible modal or dialog button to remain. Hidden
+copies may stay mounted. A decorative SVG without text contributes no label.
+The adapter then checks the painted surface and restores focus. Morning and all
+later offers remain Cancel-only. The initial offer logs distinguish grant, refusal
+and absence without recording screen text.
 
 Painted requires at least eight lit cells and either a luminance range of at least 24
 across the sampled cells or chroma of at least 24 within one cell. A uniform bright-gray
@@ -169,14 +171,31 @@ is scaled into the largest surface's current CSS bounding box; missing or empty 
 stop the sequence before Windows input. These are explicit coordinates for that desktop,
 not a claim about every Windows layout.
 
-Windows gives the browser no readiness signal for Run's edit field, so the adapter waits
-2 s before typing whether Run was reused or opened. That wait is an asynchronous gap: a
-Fullscreen offer raised during it is cancelled by a new readiness/refocus boundary before
-Ctrl+A selects any existing partial command and `shutdown /l` is typed with 50 ms between
-keys. After another readiness/refocus boundary, a checkout page screenshot preserves the
-field. The screenshot is an asynchronous gap too, so one more readiness/refocus boundary
-immediately precedes exactly one Enter. A missing screenshot does not change the logout
-verdict.
+Windows gives the browser no readiness signal for Run's edit field. The adapter waits
+2 s, cancels a late offer and restores focus to the painted surface before Ctrl+A.
+It checks that Ctrl+A targeted the original surface before typing `shutdown /l`
+with 50 ms between keys.
+
+For this command only, a temporary browser guard checks keyboard events before they
+reach the focused element. It requires the desktop route, the same visible, connected
+and focused surface, and no visible client dialog. Loss of focus during selection or
+typing, an unexpected key or an incomplete sequence invalidates the command. The guard
+blocks further key events and withholds Enter. The adapter logs `Horizon checkout
+input interrupted` and fails the attempt as `LOGOFF_NOT_CONFIRMED`. Restoring focus
+cannot repair a partial command.
+
+Only after a complete replacement does the adapter recheck readiness and capture the
+checkout evidence. An offer during the screenshot can be cancelled. The original
+surface must regain focus before Enter. The guard checks again when the browser
+dispatches Enter, so an intervening dialog cannot receive that key. A missing
+screenshot does not change the verdict.
+
+The guard compares each event to the fixed expected input in the page and retains
+only progress flags, a stage and a count. It sends boolean checks to the adapter
+without exporting key values. The adapter removes the temporary listeners on exit
+through an `AbortController`. A closed or replaced document discards its listeners.
+Browser delivery cannot establish what Windows processed. The broker must still
+confirm the sign-out.
 
 The adapter does not send Meta+R or the broker's tile-menu `kill-session` command. The old
 `_confirm_logoff_dialog()` and `_answers_kill_session()` path is gone.
@@ -494,8 +513,8 @@ succeeded therefore does not exit 1 on the way out.
   bounds; missing or empty bounds stop the sequence.
 - Once Run is available, `log_off` waits 2 s and restores readiness/focus before pressing
   Ctrl+A and typing `shutdown /l` with 50 ms between keys. It captures checkout evidence,
-  restores readiness/focus again after that asynchronous screenshot, and then sends exactly
-  one Enter. It never sends Meta+R.
+  restores readiness and focus after the screenshot and permits at most one Enter.
+  An interrupted replacement gets no Enter. It never sends Meta+R.
 - Each confirmation shares one clock and at most one fresh login across all reads.
   A broker result received after the deadline cannot establish sign-out.
 - A missing photograph never changes a step's verdict. `open_desktop` returns `None`
@@ -632,8 +651,12 @@ The initial permission controls cover both accepted punctuation forms without
 a message ID, an absent or hidden title, a wrong title, extra wording, duplicate
 modals, a hidden decoy and a control outside the modal. Controls also exercise
 CSS-only spacing, disabled or covered buttons and a visible modal that loses
-both controls before input. The timing checks omit
-the offer, hide it or change its content immediately before the browser task.
+both controls before input. Additional browser controls leave a hidden duplicate
+mounted after dismissal and decorate approved and other offers with SVG. Input
+tests interrupt selection, typing and Enter dispatch, or move focus to a different
+target. They count subsequent key events without exporting their values.
+The timing checks omit the offer, hide it or change its content immediately before
+the browser task.
 The fixture tests model these conditions without connecting to a live portal.
 
 Ten acceptance scenarios drive this adapter on the fixture portal. Two run through the

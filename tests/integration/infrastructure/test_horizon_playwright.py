@@ -725,6 +725,116 @@ def test_a_visible_modal_without_buttons_blocks_windows_input(
     assert "kill-session" not in portal.state.events
 
 
+@pytest.mark.parametrize("decoration", ["hidden-copy", "svg", "svg-other-dialog"])
+def test_initial_offer_with_hidden_or_decorative_elements(
+    make_client: Callable[..., PlaywrightHorizonClient],
+    portal: Portal,
+    monkeypatch: pytest.MonkeyPatch,
+    decoration: str,
+) -> None:
+    portal.state.session = "disconnected"
+    portal.state.paint_desktop = "rgb(0, 120, 215)"
+    portal.state.run_already_open = True
+    if decoration == "svg-other-dialog":
+        portal.state.initial_dialog_message = "Log Off Desktop"
+    client = make_client(run_kind=RunKind.CHECKOUT)
+    client.login()
+    page = client._live_page()
+    evaluate = page.evaluate
+    decorations: list[str] = []
+
+    def decorate(expression: str, arg: object = None) -> object:
+        if expression == horizon_playwright._GRANT_FULLSCREEN:
+            decorations.append(decoration)
+            evaluate(
+                """style => {
+                    const modal = document.querySelector('.modal-content');
+                    if (style === 'hidden-copy') {
+                        const clone = modal.cloneNode(true);
+                        clone.hidden = true;
+                        document.body.append(clone);
+                    } else {
+                        modal.querySelector('button').insertAdjacentHTML('afterbegin',
+                            '<svg width="8" height="8"><circle cx="4" cy="4" r="3"/></svg>');
+                    }
+                }""",
+                decoration,
+            )
+        return evaluate(expression, arg)
+
+    monkeypatch.setattr(page, "evaluate", decorate)
+    client.log_off(DESKTOP)
+
+    assert decorations == [decoration]
+    events = portal.state.events
+    assert events.count("fullscreen-accepted") == int(decoration != "svg-other-dialog")
+    assert events.count("fullscreen-cancelled") == int(decoration == "svg-other-dialog")
+    assert events.count("windows-input:Existing Run|shutdown /l|Enter") == 1
+    assert client.desktop_status(DESKTOP).state is SessionState.NO_SESSION
+
+
+@pytest.mark.parametrize("gap", ["selection", "typing", "focus-loss", "enter"])
+def test_interrupted_windows_command_never_reaches_enter(
+    make_client: Callable[..., PlaywrightHorizonClient],
+    portal: Portal,
+    monkeypatch: pytest.MonkeyPatch,
+    gap: str,
+) -> None:
+    portal.state.session = "disconnected"
+    portal.state.paint_desktop = "rgb(0, 120, 215)"
+    portal.state.run_already_open = True
+    client = make_client(run_kind=RunKind.CHECKOUT)
+    client.login()
+    page = client._live_page()
+    # The document sees the keyboard event after WMKS. Count any later keys that
+    # reach the client or the dialog. No key values leave the browser.
+    page.evaluate(
+        """gap => {
+            window.interrupted = false;
+            window.keysAfterInterruption = 0;
+            window.interrupt = () => {
+                window.interrupted = true;
+                if (gap === 'focus-loss') {
+                    document.querySelector('#sidebar-toggler').focus();
+                } else {
+                    document.querySelector('#dialog').hidden = false;
+                    document.querySelector('#cancelDialogBtn').focus();
+                }
+            };
+            document.addEventListener('keydown', event => {
+                if (window.interrupted) {
+                    window.keysAfterInterruption++;
+                } else if (gap === 'selection' && event.ctrlKey && event.code === 'KeyA') {
+                    window.interrupt();
+                } else if ((gap === 'typing' || gap === 'focus-loss') && event.key === 'u') {
+                    window.interrupt();
+                }
+            });
+        }""",
+        gap,
+    )
+    real_press = page.keyboard.press
+    presses: list[str] = []
+
+    def press(key: str) -> None:
+        presses.append(key)
+        if gap == "enter" and key == "Enter":
+            page.evaluate("window.interrupt()")
+        real_press(key)
+
+    monkeypatch.setattr(page.keyboard, "press", press)
+    fails_with(Reason.LOGOFF_NOT_CONFIRMED, lambda: client.log_off(DESKTOP))
+
+    assert page.evaluate("window.interrupted")
+    assert page.evaluate("window.keysAfterInterruption") == 0
+    if gap != "enter":
+        assert presses == ["Control+A"]
+    assert portal.state.events.count("fullscreen-accepted") == 1
+    assert "windows-sign-out" not in portal.state.events
+    assert not any(event.startswith("windows-input:") for event in portal.state.events)
+    assert "kill-session" not in portal.state.events
+
+
 def test_log_off_never_accepts_ok_on_another_initial_dialog(
     make_client: Callable[..., PlaywrightHorizonClient], portal: Portal
 ) -> None:

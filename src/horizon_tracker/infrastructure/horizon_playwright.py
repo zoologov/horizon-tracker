@@ -86,7 +86,7 @@ _GRANT_FULLSCREEN = r"""({route, modal, ok, cancel, permission}) => {
         const matches = Array.from(document.querySelectorAll(selector)).filter(visible);
         return matches.length === 1 ? matches[0] : null;
     };
-    const text = el => el.innerText.replace(/\s+/g, " ").trim();
+    const text = el => (el.innerText ?? "").replace(/\s+/g, " ").trim();
     const root = unique(modal);
     const accept = unique(ok);
     const decline = unique(cancel);
@@ -145,6 +145,67 @@ BLAST_PATH_PREFIXES = ("/r/", "/d/")
 # so a slow dialog and the Blast delivery do not lose the first characters.
 _RUN_DIALOG_WAIT_MS = 2_000
 _WINDOWS_TYPE_DELAY_MS = 50
+_SIGN_OUT_COMMAND = "shutdown /l"
+
+# The target can change between a Python focus check and a real keyboard event.
+# Guard delivery in the browser, for this one command only. Return flags, never keys.
+_GUARD_RUN_INPUT = """(surface, {command, route, dialogs}) => {
+    const listeners = new AbortController();
+    const options = {capture: true, signal: listeners.signal};
+    let interrupted = false;
+    let stage = "select";
+    let selected = false;
+    let typed = 0;
+    const visible = el => el.getClientRects().length > 0 &&
+        el.checkVisibility({checkVisibilityCSS: true});
+    const blocked = () => Array.from(document.querySelectorAll(dialogs)).some(visible);
+    const safe = () => !interrupted && location.hash.split("?")[0] === route &&
+        surface.isConnected && document.activeElement === surface && visible(surface) && !blocked();
+
+    // A known offer over the evidence photo can be cancelled after a complete
+    // replacement. Losing focus during selection or typing invalidates the command.
+    window.addEventListener("blur", event => {
+        if ((event.target === surface || event.target === window) &&
+            stage !== "sent" && !(stage === "photo" && blocked())) interrupted = true;
+    }, options);
+    const guard = event => {
+        if (!safe() || event.target !== surface) interrupted = true;
+        if (!interrupted && event.type === "keydown") {
+            if (stage === "select" && event.key === "Control") return;
+            if (stage === "select" && event.ctrlKey && event.code === "KeyA") selected = true;
+            else if (stage === "type" && !event.ctrlKey && event.key === command[typed]) typed++;
+            else if (stage === "enter" && event.key === "Enter") stage = "sent";
+            else interrupted = true;
+        }
+        if (interrupted) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+        }
+    };
+    for (const type of ["keydown", "keypress", "keyup"]) {
+        window.addEventListener(type, guard, options);
+    }
+    return {
+        ready: safe,
+        beginTyping() {
+            if (!selected || !safe()) return false;
+            stage = "type";
+            return true;
+        },
+        complete() {
+            if (typed !== command.length || !safe()) return false;
+            stage = "photo";
+            return true;
+        },
+        armEnter() {
+            if (stage !== "photo" || !safe()) return false;
+            stage = "enter";
+            return true;
+        },
+        sent: () => stage === "sent",
+        close: () => listeners.abort()
+    };
+}"""
 # One fresh-list overflow click gets a short actionability bound. A timeout is the signal
 # to cancel a dialog and retry that read-only click, never a delay that guesses its arrival.
 _FRESH_LIST_MENU_CLICK_MS = 1_000
@@ -616,8 +677,10 @@ class PlaywrightHorizonClient:
             logger.info("Horizon initial Fullscreen permission not granted")
             return False
         logger.info("Horizon Fullscreen permission granted for checkout")
-        self._wait_for_client_dialog_hidden(page, deadline)
-        page.locator(_SHOWN_MODAL).first.wait_for(state="hidden", timeout=_remaining_ms(deadline))
+        # Hidden copies of the buttons may remain mounted alongside the dismissed modal.
+        page.locator(_INITIAL_DIALOG).first.wait_for(
+            state="hidden", timeout=_remaining_ms(deadline)
+        )
         return True
 
     def _open_windows_run(self, page: Page, surface: Locator) -> bool:
@@ -635,6 +698,43 @@ class PlaywrightHorizonClient:
             and _click_remote(page, surface, _RUN_X, _RUN_Y, "left")
             and self._refocus_ready_surface(surface)
         )
+
+    def _submit_run_command(self, page: Page, surface: Locator) -> float | None:
+        """Submit only an uninterrupted replacement on the original desktop surface."""
+        guard = surface.evaluate_handle(
+            _GUARD_RUN_INPUT,
+            {
+                "command": _SIGN_OUT_COMMAND,
+                "route": DESKTOP_ROUTE,
+                "dialogs": f"{_MODAL}, {DIALOG_OK}, {DIALOG_CANCEL}",
+            },
+        )
+        try:
+            if not guard.evaluate("g => g.ready()"):
+                return None
+            page.keyboard.press("Control+A")
+            if not guard.evaluate("g => g.beginTyping()"):
+                return None
+            page.keyboard.type(_SIGN_OUT_COMMAND, delay=_WINDOWS_TYPE_DELAY_MS)
+            if not guard.evaluate("g => g.complete()") or not self._refocus_ready_surface(surface):
+                return None
+            self._screenshot(RunKind.CHECKOUT)
+            if not self._refocus_ready_surface(surface) or not guard.evaluate("g => g.armEnter()"):
+                return None
+            page.keyboard.press("Enter")
+            started = time.monotonic()
+            if (
+                not page.is_closed()
+                and _route(page.url) == DESKTOP_ROUTE
+                and not guard.evaluate("g => g.sent()")
+            ):
+                return None
+            return started
+        finally:
+            # Real sign-out may already have closed the page or replaced its document.
+            with suppress(PlaywrightError):
+                guard.evaluate("g => g.close()")
+                guard.dispose()
 
     def log_off(self, name: str) -> Path | None:
         """Open the desktop, sign out through Win+X Run, and wait for broker agreement.
@@ -655,19 +755,11 @@ class PlaywrightHorizonClient:
             page.wait_for_timeout(_RUN_DIALOG_WAIT_MS)
             if not self._refocus_ready_surface(surface):
                 raise self._failure(Reason.LOGOFF_NOT_CONFIRMED)
-            page.keyboard.press("Control+A")
-            page.keyboard.type("shutdown /l", delay=_WINDOWS_TYPE_DELAY_MS)
-            if not self._refocus_ready_surface(surface):
+            started = self._submit_run_command(page, surface)
+            if started is None:
+                logger.warning("Horizon checkout input interrupted")
+                self._dialog_in_the_way(page, time.monotonic() + self._timeouts.action_ms / 1000)
                 raise self._failure(Reason.LOGOFF_NOT_CONFIRMED)
-            # Preserve evidence of the fully replaced Run command without making a failed
-            # screenshot a new logout failure. Later dialogs remain Cancel-only.
-            self._screenshot(RunKind.CHECKOUT)
-            # The screenshot is asynchronous: prove focus and a clean surface again before
-            # the one Enter, rather than letting a new Fullscreen offer receive it.
-            if not self._refocus_ready_surface(surface):
-                raise self._failure(Reason.LOGOFF_NOT_CONFIRMED)
-            page.keyboard.press("Enter")
-            started = time.monotonic()
             deadline = started + self._timeouts.logoff_confirm_ms / 1000
             confirmation = _Confirmation(name, started, deadline)
             self._broker_session_state(confirmation, reload=True)
@@ -892,7 +984,7 @@ class PlaywrightHorizonClient:
                 if not self._grant_checkout_fullscreen(page, deadline):
                     self._dialog_in_the_way(page, deadline)
             elif not self._checkout_fullscreen_grant_pending:
-                cancel = page.locator(DIALOG_CANCEL)
+                cancel = page.locator(_SHOWN_DIALOG_CANCEL).first
                 if cancel.is_visible():
                     cancel.click()
         return self._desktop_is_open() or None

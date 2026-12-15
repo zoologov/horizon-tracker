@@ -496,3 +496,31 @@ def test_no_initial_offer_consumes_the_grant_without_failing_checkout(
     page.evaluate.assert_not_called()
     assert PASSWORD not in caplog.text
     assert "initial Fullscreen" in caplog.text
+
+
+@pytest.mark.parametrize(
+    "checks_passed",
+    [0, 1, 2, 3],
+    ids=["before-select", "after-select", "during-text", "before-enter"],
+)
+def test_an_interrupted_command_stops_at_the_first_failed_input_check(
+    client: adapter.PlaywrightHorizonClient,
+    page: Mock,
+    monkeypatch: pytest.MonkeyPatch,
+    checks_passed: int,
+) -> None:
+    surface = Mock(spec=Locator)
+    guard = surface.evaluate_handle.return_value
+    # Each stage returns a boolean. The final call removes the event listeners.
+    guard.evaluate.side_effect = [True] * checks_passed + [False, None]
+    monkeypatch.setattr(adapter, "_largest_surface", lambda _: surface)
+
+    with pytest.raises(HorizonClientError) as caught:
+        client.log_off(DESKTOP)
+
+    assert caught.value.reason is Reason.LOGOFF_NOT_CONFIRMED
+    assert page.keyboard.press.call_args_list == ([call("Control+A")] if checks_passed else [])
+    assert page.keyboard.type.call_count == int(checks_passed >= 2)
+    assert guard.evaluate.call_args == call("g => g.close()")
+    guard.dispose.assert_called_once_with()
+    page.reload.assert_not_called()

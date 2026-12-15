@@ -89,7 +89,8 @@ never a broker document's content.
   sentence `Click OK to grant permission for full screen.` after normalizing whitespace.
   The final period is optional. Both unique visible buttons must be in the same
   visible modal. The adapter checks and activates OK atomically without requiring a
-  message ID. It waits for the modal and both buttons to hide. The desktop counts
+  message ID. It waits for all visible modal content and controls to hide. The
+  client may leave hidden copies in the document. The desktop counts
   as open once a canvas inside `#canvas-container` has a non-zero size, within 90 s, and
   otherwise the result is `DESKTOP_DID_NOT_OPEN`.
 - **The WebSocket.** The Blast session is a WebSocket on a path that starts with `/r/` or
@@ -110,11 +111,12 @@ never a broker document's content.
   chromatic, including the focused field's one-pixel blue borders, which are sampled on
   every row. Otherwise the adapter right-clicks Start at `(20,700)` and left-clicks Run at
   `(85,600)`, scaling both owner-desktop points into the surface bounds.
-  After the 2 s Run wait, another Cancel/readiness/refocus boundary precedes Ctrl+A and
-  paced `shutdown /l` typing. A further boundary precedes the pre-Enter checkout evidence,
-  and one more follows that asynchronous screenshot immediately before exactly one Enter.
-  Every boundary's final focus gets a Cancel-only clean-dialog check and fails closed if
-  that focus raised another dialog.
+  After the 2 s Run wait, the adapter cancels any offer and restores focus before
+  Ctrl+A and paced `shutdown /l` typing. A temporary browser guard requires each
+  key event to target the original surface with no visible client dialog.
+  Interruption during selection or typing prevents Enter. After a complete sequence
+  the adapter rechecks readiness before and after the evidence screenshot. It
+  permits one Enter only if the surface remains the safe target at dispatch.
   This asks Windows to end its own session. The adapter sends no Meta+R or tile-menu
   `kill-session` request; the broker's fresh launch-items list remains the confirmation
   authority. A Fullscreen dialog on that fresh list is cancelled (Cancel, never OK), even

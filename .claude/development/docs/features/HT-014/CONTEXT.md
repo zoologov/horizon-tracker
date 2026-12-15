@@ -123,8 +123,12 @@ Independent testing caught an overly strict spacing assumption. The recognizer n
 
 The verifier tested disabled and covered controls, CSS-only spacing, missing buttons and wrong-route handling independently. Each of the eleven Docker tooling skips passed on macOS. The final browser check remains a fixture result.
 
+The first guard review rejected a keyboard gap and a strict wait that could fail on a hidden clone. Recheck input safety and visible dismissal, including decorative elements. The test environment remains offline.
+
+All seven new browser regressions failed on the earlier commit. The corrected candidate passed 2,191 Linux checks with 11 tooling skips and 98.64% coverage. Verify the effect of interruption and hidden clones before re-review.
+
 ## Current Phase
 
-- **Phase:** Review
-- **Current bead:** ht-dua — review Fullscreen and menu controls
+- **Phase:** Development
+- **Current bead:** ht-7xb — independently verify interruption controls
 - **Blockers:** No dependency blockers. Live validation requires a separate owner decision.

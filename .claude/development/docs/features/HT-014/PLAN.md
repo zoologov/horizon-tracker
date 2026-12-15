@@ -28,13 +28,16 @@ graph TD
     B09 --> B14[BEAD-14 Fullscreen correction]
     B14 --> B15[BEAD-15 Verification]
     B15 --> B16[BEAD-16 Review]
-    B16 --> B17[BEAD-17 Documentation]
+    B16 --> B18[BEAD-18 Input and dismissal]
+    B18 --> B19[BEAD-19 Verification]
+    B19 --> B20[BEAD-20 Re-review]
+    B20 --> B17[BEAD-17 Documentation]
     B17 --> G[Combined checks]
     G --> V[Owner-approved VPS validation]
     V --> PR[One pull request]
 ```
 
-**Critical path:** The longer of BEAD-05 and BEAD-06 → BEAD-07 → BEAD-08 → BEAD-10 and BEAD-11 → BEAD-12 → BEAD-13 → BEAD-09 → BEAD-14 → BEAD-15 → BEAD-16 → BEAD-17 →
+**Critical path:** The longer of BEAD-05 and BEAD-06 → BEAD-07 → BEAD-08 → BEAD-10 and BEAD-11 → BEAD-12 → BEAD-13 → BEAD-09 → BEAD-14 → BEAD-15 → BEAD-16 → BEAD-18 → BEAD-19 → BEAD-20 → BEAD-17 →
 combined checks → authorised VPS validation → PR. The two development beads have no
 dependency on each other. Confirm concurrency through `beadloom waves` before launch.
 
@@ -54,7 +57,10 @@ dependency on each other. Confirm concurrency through `beadloom waves` before la
 | BEAD-14 | ht-6ey | Recognise the initial Fullscreen permission without a message ID | P1 | 09 |
 | BEAD-15 | ht-dr9 | Check identity, timing, dismissal and retained focus | P1 | 14 |
 | BEAD-16 | ht-dua | Review the initial grant and input safety | P1 | 15 |
-| BEAD-17 | ht-5u2 | Document the observed blocker and revised handling | P1 | 16 |
+| BEAD-17 | ht-5u2 | Document the observed blocker and revised handling | P1 | 16, 20 |
+| BEAD-18 | ht-3hw | Guard interrupted command input and dialog dismissal | P1 | 16 |
+| BEAD-19 | ht-7xb | Independently test late overlays, clones and decoration | P1 | 18 |
+| BEAD-20 | ht-fpl | Re-review input and dismissal | P1 | 19 |
 
 ## Bead Details
 
@@ -236,3 +242,21 @@ and the unchanged morning and confirmation paths before documentation.
 
 Record the actual policy and remaining verification limits. Rerun all gates and obtain
 new operator approval for any real cycle. A failed staged run blocks publication.
+
+## Safety corrections from the Fullscreen review
+
+### BEAD-18: Guard command input and visible dismissal
+
+Recover focus only before starting input. Withhold Enter on any ambiguous or interrupted
+command. Exercise an overlay after selection and during typing. Verify dismissal with
+hidden controls still mounted. A decorative SVG must not break modal matching.
+
+### BEAD-19: Verify the correction
+
+Test timing and focus independently, including the no-Enter invariant after interruption,
+ambiguous visible controls, hidden duplicates and decorated prompts. Keep the verified
+approval policy and runtime budgets.
+
+### BEAD-20: Repeat independent review
+
+Review both blockers and the decorative element case before unblocking documentation.
