@@ -7,7 +7,7 @@
 
 ## Current Bead
 
-**Bead:** ht-rgr — document the verified behavior
+**Bead:** ht-51k — await final verification and owner-approved live evidence
 **Goal:** Recover a fresh sign-out verdict and retry safe report deliveries.
 **Done when:** The approved scenarios pass together, review and documentation are complete, and the owner has verified a separately authorised live run.
 
@@ -16,8 +16,9 @@
 - [x] Scope, PRD, RFC, CONTEXT and PLAN approved on 2026-12-15.
 - [x] Five new tasks attached to the existing parent. The old four tasks stay closed.
 - [x] Both implementations passed their focused controls and the combined local Gate.
-- [ ] Complete isolated Linux verification and confirm the combined suite.
-- [ ] Independent combined verification, blind review and documentation.
+- [ ] Record one complete suite on the final fixture revision. The preceding full run had a single screenshot timeout.
+- [x] Independent verification, correction of both major findings, re-review and documentation.
+- [x] Isolated Linux tests used a local fixture with external networking disabled. All four timing controls passed in three final targeted rounds.
 - [ ] Staged live evidence and PR after owner approval. No release.
 
 ## Results
@@ -32,9 +33,18 @@
 | ht-bik | Done | Reject repeated and conflicting fields before classifying delivery. |
 | ht-5d3 | Done | Verified both review findings with controlled regressions and preserved the two independent probes. |
 | ht-e30 | Done | Independent re-review returned OK. Both major findings were resolved. |
-| ht-rgr | ready | Refresh operational guidance and confirm the contracts against both implementations. |
+| ht-rgr | Done | Checked 20 relative links, all eight approved scenario names and 21 adapter scenario references. Updated the operating guide and six specifications. |
 
 ## Notes
+
+All development, test, review and documentation work is local. The live host still runs
+v1.1.6. No functional test in this work item used a real account. The temporary Linux
+room was deleted after verification. For the next live check, stage the candidate in
+isolation from the timers. Confirm the Windows record externally, require a fresh
+broker verdict within the first application attempt and check report receipt. Do not
+infer delivery from a successful Horizon exit code. Live validation and publication
+require separate owner decisions.
+
 
 The production check and the November experiment both required a later login to
 establish that the desktop had no session. The owner confirmed the latest Windows records.

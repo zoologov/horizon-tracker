@@ -270,5 +270,5 @@ private state and changes the lifecycle. Both exceed the agreed scope.
 
 | # | Question | Decision |
 |---|---|---|
-| Q1 | What part of live confirmation stalled? | Pending safe evidence. Reproduce likely failure paths independently and do not claim a live root cause from the timeout alone. |
+| Q1 | What part of live confirmation stalled? | Defer attribution until a separately authorised VPS check provides sanitized phase, elapsed time and outcome evidence. Later absence alone cannot identify which step stalled. Fixture tests establish possible failure paths. |
 | Q2 | When may a live cycle be attempted? | Separate owner approval after local verification. Real portal use is limited to the VPS. No release in this work. |

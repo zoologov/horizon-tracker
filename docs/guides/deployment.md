@@ -462,18 +462,16 @@ ht checkout --force    # log off the Windows session
 # confirm again
 ```
 
-- A check-in takes about two and a half minutes and exits 0; its log names the login,
-  the tile, the opened desktop and the hold. A check-out opens the desktop, sends the
-  Windows sign-out command, and exits 0 after logging `Horizon desktop logged off`.
-- **Disconnect** in the morning closes the client and keeps the Windows session; **Log
-  off** in the evening ends the Windows session. They are different actions.
-- Exit code 1 only when the run's report is FAILED; 0 for a success and for every
-  deliberate skip.
-- Each run sends one report to the Telegram chat. A failed run leaves a screenshot in
-  `/opt/horizon-tracker/artifacts/`, kept for 14 days.
-- **The screenshot never shows the login page.** It is taken only on the desktop list and
-  on the opened desktop, so a typed password cannot end up in an artefact. A screenshot
-  of the login page is a defect, not a setting - report it.
+- A successful check-in opens the desktop and disconnects after the hold. Windows
+  stays logged on. A check-out signs out inside Windows and checks the broker.
+- Read the final `checkin run` or `checkout run` line. Exit 0 covers both success
+  and deliberate skips. Exit 1 indicates a failed run or a configuration error.
+  `Horizon desktop logged off` precedes the final status check.
+- Each manual run attempts one Telegram report. Check receipt separately. A missing
+  report does not justify another desktop action (see section 6.1).
+- Screenshots are optional. The default location is `/opt/horizon-tracker/artifacts/`
+  with 14 days of retention. The client suppresses page captures when login fields
+  remain or it cannot check them. Report any login-page capture privately.
 
 **Confirming the session state.** Only the broker knows whether a session exists, and
 only the HTML Access web client shows its answer: in the desktop list, open the `...`
@@ -483,8 +481,32 @@ useful control. A native Horizon client is not reliable for this: it was observe
 offer Log off for a desktop that had no session. Where an attendance system records the
 Windows logon, it is the final confirmation.
 
-If the desktop did not open or the check-in was not recorded, do **not** enable the
-timers; investigate first (section 7).
+If either Windows record is missing, leave the timers disabled on a new installation
+and investigate first (section 7).
+
+### 4.5. Verifying a staged candidate
+
+A live check requires separate owner approval after offline verification. Use only
+the dedicated VPS, outside scheduled runs. Record the candidate commit and installed
+release separately. The `ht` wrapper in section 4.2 runs the installed copy. For a staged
+check, verify that the isolated invocation imports the candidate and leaves the installed
+code, configuration, absence store, bot and timers unchanged.
+
+1. Confirm that the owner is ready to end the Windows session. Have the owner verify
+   the Windows logon after check-in and the logoff after check-out in the attendance
+   record. Record the two run outcomes and exit codes.
+2. In the checkout log, look for one `Horizon desktop open` entry, then
+   `phase=broker` and `phase=status`, each with `outcome=confirmed`, followed by
+   `checkout run succeeded`. An active broker poll or a recovery login can occur
+   within that attempt. An earlier failed attempt, a final status of `active` or
+   an `already_logged_off` skip rules out first-attempt confirmation.
+3. Compare each Telegram outcome with the owner's receipt of one matching report.
+   Record counts and whether the photo or text arrived. A missing reply can leave
+   the sender uncertain even if the owner received the message.
+4. If evidence is incomplete, stop the trial and record the gap. Keep only the
+   sanitized fields in section 6.1, the revision identifiers and the owner's verdicts.
+   Check that the installed release and schedule remain unchanged. A staged check
+   requires no release or rollback of the installed service.
 
 ---
 
@@ -534,9 +556,9 @@ How to read it:
   one line, `Starting horizon-checkin.service - ...`, and nothing from the service: the
   process sleeps, no browser runs, Telegram is silent. `systemctl status` shows
   `Active: activating (start)` - normal, not a hang. The service's own lines appear once
-  the run starts; the last one is `checkin run <outcome> (<reason>)`. The Telegram report
-  follows the run and names both the actual and the planned time
-  (`Time: 24.10.2026 07:43:12 MSK, planned for 07:43`).
+  the run starts. The line `checkin run <outcome> (<reason>)` records the run result
+  before the service attempts delivery. A scheduled run's report names both the actual
+  and the planned time (`Time: 24.10.2026 07:43:12 MSK, planned for 07:43`).
 - **A deploy during the wait** does not cut it short: the deploy restarts the timers and
   the bot, never a run's service, and the sleeping run reaches its moment.
 - `Deactivated successfully` - exit 0: a success **or** a deliberate skip (a day off, an
@@ -562,8 +584,8 @@ How to read it:
   `checkout report not sent: the morning run reports a skipped day` and sends nothing. A
   run that starts too early or misses its window still sends its notice, in the evening too.
 - `Main process exited, code=exited, status=1/FAILURE` and the unit `failed` - the run's
-  report is FAILED. The reason is in the log and in Telegram, the screenshot in
-  `artifacts/`.
+  report is FAILED or configuration failed. Read the reason in the log. A screenshot
+  may be available in `artifacts/`.
 - `failed` with `Result: timeout` - the run was killed by `TimeoutStartSec=60min` after
   the wait and the window were over: Chrome hung. A Telegram report may be missing then;
   the journal is the record.
@@ -579,6 +601,36 @@ How to read it:
   (section 2.4).
 
 After investigating a `failed` unit: `sudo systemctl reset-failed horizon-checkin.service`.
+
+#### Confirmation and delivery evidence
+
+Check the revision first. The following records describe the candidate and can be
+absent on older releases. Manual runs use their own output file (section 4.2).
+
+- **Windows.** `Horizon sign-out` entries give `phase`, `elapsed_ms` since Enter and
+  `outcome`. The [adapter](../domains/infrastructure/features/horizon-playwright-client/SPEC.md)
+  allows 60 seconds by default for confirmation, including at most one recovery login.
+  A stalled list or lost page can trigger this login without reopening the desktop.
+  A later application attempt can repeat the Windows action. A timeout followed by
+  an empty session list cannot identify which earlier operation stalled.
+- **Telegram.** Read the terminal `Telegram outcome` line alongside the run result.
+  It gives `method`, `photo_attempts`, `text_attempts` and a status or error class.
+  A text fallback includes the photo outcome in `screenshot`. A connection error or
+  connection timeout permits one retry after one second per method. The
+  [notifier](../domains/infrastructure/features/telegram-notifier/SPEC.md) starts
+  no new request after the shared 90-second budget. A request in progress may run longer.
+  A connection error alone cannot identify a network cause.
+- **Privacy.** Share only these fields and the run outcome, reason and exit code.
+  Keep raw logs, screenshots, URLs, credentials, chat IDs, report contents and
+  exception text private.
+
+| Telegram outcome | Meaning for the operator |
+|---|---|
+| `delivered` | The API acknowledged the report. Ask the owner to verify receipt. |
+| `refused` | The API explicitly rejected the final method. Check its status. |
+| `unavailable` | Both connection attempts for the final method failed. |
+| `deadline` | Time ran out before the next send or retry could start. |
+| `uncertain` | The report may have arrived. The notifier stops, including any text fallback. |
 
 ### 6.2. Manual runs
 

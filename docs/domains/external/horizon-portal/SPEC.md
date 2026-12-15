@@ -66,10 +66,20 @@ never a broker document's content.
   loaded afresh, because a tile already rendered in the page can retain its last fetched
   state. A desktop whose menu hides the item before sign-out starts is
   `ALREADY_LOGGED_OFF`.
-- **Sign-out confirmation.** After the Windows sign-out input, every confirmation read
-  reloads `#/launchitems` and reads the tile from the newly fetched list. A tile without
-  a session within 60 s confirms the check-out. Otherwise the adapter fails closed as
-  `LOGOFF_NOT_CONFIRMED`.
+- **Sign-out confirmation.** After Enter the adapter waits to leave `#/desktop` before
+  reloading `#/launchitems`. It polls a fresh list while the named desktop has a session.
+  Only a present `#menu-item-logoff-btn` with the `hidden` attribute indicates
+  `NO_SESSION`. The immediate status check opens that menu again on the confirmed list.
+  A missing item, a disconnected client or the words `No Running items` prove nothing
+  about the Windows session.
+- **Recovery.** The polls and status check share one deadline (60 seconds by default)
+  and at most one new login. A stalled route or list, a closed page or a return to
+  `#/home` can trigger that login. Recovery reads the list in a new browser context
+  without opening the desktop or sending Windows input. A hidden item from a page that
+  has returned to login cannot confirm sign-out. An unreadable menu on a live page
+  or an expired confirmation deadline yields `LOGOFF_NOT_CONFIRMED`. A missing target
+  on a populated list remains `DESKTOP_NOT_FOUND` and a refused login remains
+  `LOGIN_REJECTED`.
 
 #### `blast:desktop-session` — horizon-portal → horizon-playwright-client
 
@@ -115,11 +125,12 @@ never a broker document's content.
 
 ## Invariants
 
-- No contract here is exercised from CI or from an agent's sandbox with a login. Tests run
-  the adapter against a static copy of the 2312.1 markup (`tests/fixtures/htmlaccess/`,
-  served on localhost). Only the host's timers and `horizon probe` reach the live portal.
-- The password is typed into `#password` and goes nowhere else: no screenshot is taken on
-  the login page, and no log line carries a value.
+- CI and development use the local HTML Access fixture (`tests/fixtures/htmlaccess/`).
+  Live logins run only on the VPS. The [operator guide](../../../guides/deployment.md)
+  describes the separate approval and evidence for a staged check. The probe never logs in.
+- The adapter suppresses screenshots during recovery login and the transition to the
+  new list. A page capture requires an allowed route and a successful check that both
+  login fields are absent. A URL change alone cannot establish that the form has gone.
 - Two readings are inferred from the bundle and not measured on a logged-in portal: the
   "desktop is open" signal and the tile's session state (see the
   `horizon-playwright-client` SPEC).

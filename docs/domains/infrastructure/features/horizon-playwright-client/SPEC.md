@@ -265,10 +265,10 @@ behavior or the fresh-list recovery.
 #### Confirming the broker result
 
 After the one Enter, `log_off` starts a monotonic deadline from `logoff_confirm_ms`
-(60 seconds by default). Each poll reloads `#/launchitems` before reading the tile.
-A route change alone can display the client's cached list. The adapter waits for the
-desktop route to change before reloading, because reloading `#/desktop` could start
-another Blast connection.
+(60 seconds by default). Each poll reads a fresh list from a reload of
+`#/launchitems` or a recovery login. A route change alone can display the client's
+cached list. The adapter waits for the desktop route to change before reloading,
+because reloading `#/desktop` could start another Blast connection.
 
 Until the adapter has used its one recovery login, the route, reload and list waits
 together get at most one third of the original budget per poll, capped by the time
@@ -286,8 +286,9 @@ An explicit refusal remains `LOGIN_REJECTED`. A visible session leads to another
 poll while time remains.
 
 If the page closes or returns to `#/home` during the menu read, the immediate status
-read or the pause between polls, the adapter discards that read. With time and the
-one recovery login still available, it authenticates and reads the new list. A missing
+read or the pause between polls, the adapter discards that read, even if the old
+menu still returned a hidden item. With time and the one recovery login still available,
+it authenticates and reads the new list. A missing
 item or an unrelated obstruction on a live list cannot trigger that recovery. A second
 loss or an expired deadline leaves sign-out unconfirmed.
 
@@ -307,9 +308,9 @@ The optional success screenshot gets at most one third of the time left after
 confirmation so a screenshot timeout leaves time for the required status check.
 The immediate `desktop_status(name)` reads that last list again with the same
 Cancel-only protection, deadline and login allowance. It reopens the menu to check
-the item, so a delayed dialog or changed session can affect the result. A subsequent
-application attempt starts with an ordinary login. The adapter leaves the application's
-retry and skip policy unchanged.
+the item. If the session is active again, this read returns `DISCONNECTED` immediately
+and the application fails the attempt. A subsequent application attempt starts with
+an ordinary login. The adapter leaves the application's retry and skip policy unchanged.
 
 The adapter caps navigation, form actions, polling, menu opening, attribute reads and
 menu dismissal by the time left. It checks the deadline again before accepting evidence.
@@ -320,9 +321,12 @@ the browser process to return on an exact wall-clock tick.
 Diagnostic entries contain `phase`, `elapsed_ms` since Enter and `outcome`. Look for
 `route`, `reload`, `list` or `login` failures before the menu read. A `logoff_item`
 failure describes the control read. The `poll` phase covers the wait between reads.
-A `session_lost` outcome identifies the phase that led to recovery. A `broker` or
-`status` entry reports `active` or `confirmed`. Logs omit the desktop name, URLs,
-credentials and raw exception text.
+A `session_lost` outcome identifies the phase that led to recovery. The `broker` and
+`status` entries each report `active` or `confirmed`. The adapter logs
+`Horizon desktop logged off` before taking the optional screenshot and rechecking
+status. Use the [run result](../../../application/features/evening-checkout/SPEC.md)
+to judge the attempt. Phase records omit the desktop name, URLs, credentials and raw
+exception text.
 The historical timeouts did not identify the failing operation. Only a controlled
 VPS run and the owner's attendance record can establish the live result.
 
@@ -594,6 +598,8 @@ transition, a screenshot timeout and loss of the page before the public status r
 The tests close a page or return to the login route while reading either menu
 and during the polling pause. They count desktop openings and Windows key presses,
 bound the second login by the remaining time and exercise refusal and repeated loss.
+A silent redirect during the status read leaves the old hidden item readable. The test
+requires the active session on the new list to override that stale answer.
 Privacy controls reject a recovery page whose tile never renders or whose login form
 persists, and withhold screenshots if the credential check itself fails.
 Browser integrations exercise a desktop route that never changes, an explicit

@@ -35,11 +35,11 @@ The budget limits new submissions. An in-flight request can finish later.
 
 The notifier accepts HTTP 200 with boolean `ok=true` and no `error_code` as delivered.
 HTTP 200 or 4xx with boolean `ok=false` and no `result` is an explicit refusal.
-Both require valid JSON with unique fields. Duplicate keys, contradictory replies,
-redirects and 5xx leave delivery uncertain. A write failure or a lost response also
-stops delivery because the chat may already contain the report. The notifier records
-one outcome with attempt counts and a status or error class. Neither the report nor
-the URL, server description or exception text enters that record.
+Both require a JSON object with unique fields. Duplicate keys at any depth, invalid
+numeric constants, contradictory replies, redirects and 5xx leave delivery uncertain.
+A write failure or a lost response also stops delivery because the chat may already
+contain the report. The notifier records one outcome with attempt counts and a status
+or error class. The record omits the report, URL, server description and exception text.
 
 **Bot commands.** The transport uses 20 seconds for replies and 45 seconds for the
 30-second `getUpdates` hold. It records a non-200 status with the redacted description
@@ -81,8 +81,9 @@ and a network failure by type. Both raise `BotTransportError` to the bot loop.
 - The token never reaches a log, a bead comment or a document. This SPEC names only its
   shape.
 - No other method is called, and no webhook is configured.
-- Tests never reach the Bot API: the unit tests run on `httpx.MockTransport`, and the
-  acceptance suite on a recording Bot API (`tests/support/bot_api.py`).
+- Tests use `httpx.MockTransport` and a recording Bot API (`tests/support/bot_api.py`).
+  The delivery scenarios script connection failures and ambiguous replies to distinguish
+  HTTP attempts from messages received. They make no live requests.
 
 ## Dependencies
 

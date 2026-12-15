@@ -106,8 +106,10 @@ After corrections, 106 focused checks passed. A full Linux run reported 2,164 pa
 
 The independent re-review verified the page-loss and duplicate-reply controls. Its verdict was OK. Record the verification scope explicitly. The working runtime remains at v1.1.6, and a separate decision is required for real validation.
 
+The documentation wave refreshed the adapter and external contracts and operating guidance. The final local unit, notification and CLI selection passed 1,983 tests with five skips on Darwin. Do not treat targeted validation as a single full run of the final fixture revision.
+
 ## Current Phase
 
 - **Phase:** Review
-- **Current bead:** ht-rgr — document the verified behavior
+- **Current bead:** ht-51k — await final verification and owner-approved live evidence
 - **Blockers:** No dependency blockers. Live validation requires a separate owner decision.
