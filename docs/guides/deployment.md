@@ -160,6 +160,12 @@ ssh-keyscan -t ed25519 <host>                         # on your workstation
 sudo ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub # on the host: the same fingerprint
 ```
 
+The runner retries a read-only preflight up to five times for SSH transport failures or
+timeouts. A single attempt has a 25-second deadline and a five-second termination grace.
+A failed remote prerequisite stops the job immediately. The runner reuses the pinned SSH
+connection for subsequent steps and closes it at cleanup. A failed preflight skips remote
+status collection. Inspect the host before retrying a failed write.
+
 ### 2.4. The units
 
 | Unit | What it does |
