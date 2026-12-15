@@ -664,6 +664,52 @@ def test_the_preflight_with_the_portal_and_the_desktop_reaches_the_vps(tmp_path:
     assert f"test -d {HOME}/.git" in log.read_text(encoding="utf-8")
 
 
+@pytest.mark.skipif(BASH is None, reason="bash absent")
+@pytest.mark.parametrize(
+    ("codes", "attempts", "expected"),
+    [("0", 1, 0), ("255 124 0", 3, 0), ("1 0", 1, 1), ("255 255 255 255 255 0", 5, 255)],
+)
+def test_only_transient_preflight_errors_retry(
+    tmp_path: Path, codes: str, attempts: int, expected: int
+) -> None:
+    path, log = with_fake_ssh(tmp_path)
+    ssh = tmp_path / "bin" / "ssh"
+    ssh.write_text(
+        f"""#!/bin/sh
+echo call >> '{log}'
+set -- {codes}
+shift $(($(wc -l < '{log}') - 1))
+exit "$1"
+""",
+        encoding="utf-8",
+    )
+    sleep = ssh.with_name("sleep")
+    sleep.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    sleep.chmod(0o755)
+    result = run_step(PREFLIGHT, tmp_path, step_inputs(PREFLIGHT), path)
+    assert result.returncode == expected, result.stderr
+    assert len(log.read_text().splitlines()) == attempts
+    assert (tmp_path / "preflight.ok").exists() is (expected == 0)
+
+
+def test_ssh_transport_lifetime_and_pinning() -> None:
+    setup = script("Set up SSH")
+    for option in (
+        "ConnectTimeout 15",
+        "IPQoS none",
+        "ControlMaster auto",
+        "ControlPersist 5m",
+        "ControlPath ~/.ssh/ht-deploy.sock",
+        "StrictHostKeyChecking yes",
+        "IdentitiesOnly yes",
+        "BatchMode yes",
+    ):
+        assert option in setup
+    assert "timeout -k 5s 25s ssh vps" in script(PREFLIGHT)
+    cleanup = script("Remove the key and .env from the runner")
+    assert cleanup.index("ssh -O exit vps") < cleanup.index("rm -f")
+
+
 def test_the_preflight_reads_the_portal_and_the_desktop_variables() -> None:
     env = step_named(release(), "deploy", PREFLIGHT)["env"]
     assert {name: env[name] for name in REQUIRED_VARIABLES} == {
@@ -769,11 +815,13 @@ def test_smoke_keeps_private_output_off_actions_and_preserves_exit(
 
 
 def run_summary(
-    tmp_path: Path, probe: str | None, status_exit: int = 0
+    tmp_path: Path, probe: str | None, status_exit: int = 0, *, connected: bool = True
 ) -> tuple[subprocess.CompletedProcess[str], str]:
     assert BASH is not None
     path, log = executing_ssh(tmp_path)
     summary = tmp_path / "summary.md"
+    if connected:
+        (tmp_path / "preflight.ok").touch()
     if probe is not None:
         (tmp_path / "probe.exit").write_text(probe, encoding="utf-8")
     step = step_named(release(), "deploy", SUMMARY)
@@ -859,6 +907,14 @@ def test_the_summary_says_when_the_probe_never_ran(tmp_path: Path) -> None:
     result, summary = run_summary(tmp_path, None)
     assert result.returncode == 0, result.stderr
     assert "probe did not run" in summary
+
+
+@pytest.mark.skipif(BASH is None, reason="bash absent")
+def test_summary_never_reconnects_after_failed_preflight(tmp_path: Path) -> None:
+    result, summary = run_summary(tmp_path, None, connected=False)
+    assert result.returncode == 0
+    assert "preflight did not complete" in summary
+    assert (tmp_path / "vps.log").read_text() == ""
 
 
 def test_the_summary_is_written_whatever_the_deploy_did_but_not_when_cancelled() -> None:

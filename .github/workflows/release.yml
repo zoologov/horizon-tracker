@@ -317,6 +317,13 @@ jobs:
             UserKnownHostsFile ~/.ssh/known_hosts
             StrictHostKeyChecking yes
             BatchMode yes
+            ConnectTimeout 15
+            IPQoS none
+            ServerAliveInterval 15
+            ServerAliveCountMax 3
+            ControlMaster auto
+            ControlPersist 5m
+            ControlPath ~/.ssh/ht-deploy.sock
           EOF
 
       - name: "Preflight: reach the VPS"
@@ -334,9 +341,27 @@ jobs:
               exit 1
             fi
           done
-          ssh vps "set -e; true; \
-            test -d /opt/horizon-tracker/.git; \
-            sudo -n -u horizon true"
+          # Retry only the read-only handshake and checks. Keep the successful
+          # connection for the rest of the job. Never replay a remote write here.
+          for attempt in 1 2 3 4 5; do
+            if timeout -k 5s 25s ssh vps "set -e; true; \
+              test -d /opt/horizon-tracker/.git; \
+              sudo -n -u horizon true"; then
+              touch "$RUNNER_TEMP/preflight.ok"
+              exit 0
+            else
+              rc=$?
+            fi
+            case "$rc" in
+              124|137|255) ;;
+              *) exit "$rc" ;;
+            esac
+            if [ "$attempt" -eq 5 ]; then
+              exit "$rc"
+            fi
+            echo "::warning::SSH preflight attempt $attempt failed (exit $rc). Retrying."
+            sleep "$((attempt * 2))"
+          done
 
       - name: Update the code
         # The tag's commit as verify resolved it - on a redeploy by hand not the run's own
@@ -521,6 +546,10 @@ jobs:
             fi
             echo '```'
             echo
+            if [ ! -f "$RUNNER_TEMP/preflight.ok" ]; then
+              echo "Remote status unavailable because preflight did not complete."
+              exit 0
+            fi
             echo "#### Timers"
             echo
             echo '```text'
@@ -536,7 +565,13 @@ jobs:
 
       - name: Remove the key and .env from the runner
         if: always()
-        run: rm -f ~/.ssh/deploy_key ~/.ssh/config "$RUNNER_TEMP/horizon.env"
+        run: |
+          rc=0
+          if [ -S ~/.ssh/ht-deploy.sock ]; then
+            ssh -O exit vps || rc=$?
+          fi
+          rm -f ~/.ssh/deploy_key ~/.ssh/config "$RUNNER_TEMP/horizon.env"
+          exit "$rc"
 
   # --- publish ------------------------------------------------------------------------------
 
