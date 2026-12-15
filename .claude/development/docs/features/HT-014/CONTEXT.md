@@ -127,8 +127,10 @@ The first guard review rejected a keyboard gap and a strict wait that could fail
 
 All seven new browser regressions failed on the earlier commit. The corrected candidate passed 2,191 Linux checks with 11 tooling skips and 98.64% coverage. Verify the effect of interruption and hidden clones before re-review.
 
+The independent tester ran seven more browser probes with a local surface. All withheld Enter on interrupted input and released their temporary handlers after completion. A local delivered key event does not establish that Windows received it.
+
 ## Current Phase
 
-- **Phase:** Development
-- **Current bead:** ht-7xb — independently verify interruption controls
+- **Phase:** Review
+- **Current bead:** ht-fpl — independently review the input protections
 - **Blockers:** No dependency blockers. Live validation requires a separate owner decision.

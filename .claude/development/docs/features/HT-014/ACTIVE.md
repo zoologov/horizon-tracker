@@ -1,13 +1,13 @@
 # ACTIVE: HT-014 — Confirm sign-out and deliver run reports
 
 > **Last updated:** 2026-12-15
-> **Phase:** Development
+> **Phase:** Review
 
 ---
 
 ## Current Bead
 
-**Bead:** ht-7xb — independently verify interruption controls
+**Bead:** ht-fpl — independently review the input protections
 **Goal:** Recover a fresh sign-out verdict and retry safe report deliveries.
 **Done when:** The approved scenarios pass together, review and documentation are complete, and the owner has verified a separately authorised live run.
 
@@ -40,8 +40,8 @@
 | ht-dua | Done | Two major findings and one minor finding routed to correction, verification and re-review. |
 | ht-5u2 | blocked | Documentation. |
 | ht-3hw | Done | Fail closed on interrupted input, require visible controls to disappear and ignore decorative SVG. |
-| ht-7xb | ready | Independent verification of the correction. |
-| ht-fpl | blocked | Recheck safety before documentation. |
+| ht-7xb | Done | Seven independent browser probes passed. All 11 missing Docker tool checks passed on macOS. |
+| ht-fpl | ready | Review the input and dismissal correction. |
 
 ## Notes
 
