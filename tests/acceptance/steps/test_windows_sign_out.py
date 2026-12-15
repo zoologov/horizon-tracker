@@ -23,6 +23,7 @@ from tests.support.htmlaccess_portal import (
     chrome_for_tests,
     offer_fullscreen,
     serve_portal,
+    wait_for,
 )
 
 RUN_WAIT_MS = 2_000
@@ -54,7 +55,7 @@ def windows_client(
     real_wait = Page.wait_for_timeout
     real_screenshot = Page.screenshot
     real_click = Locator.click
-    fresh_list_click_held = False
+    fresh_list_handled = False
 
     def wait_then_offer_fullscreen(page: Page, timeout: float) -> None:
         real_wait(page, timeout)
@@ -70,19 +71,23 @@ def windows_client(
         return png
 
     def click_with_fresh_list_interception(locator: Locator, *args: Any, **kwargs: Any) -> None:
-        nonlocal fresh_list_click_held
-        classes = locator.get_attribute("class") or ""
-        # Only the interception scenario needs the click held. The earlier offer
-        # may already have been cancelled when the adapter reaches the overflow.
-        should_hold = (
-            not fresh_list_click_held
-            and "overflow-button" in classes
-            and fixture_portal.state.fullscreen_on_fresh_list_delay_ms
-            == FRESH_LIST_CLICK_INTERCEPT_DELAY_MS
-            and "windows-sign-out" in fixture_portal.state.events
+        nonlocal fresh_list_handled
+        state = fixture_portal.state
+        waiting_for_offer = (
+            not fresh_list_handled
+            and state.fullscreen_on_fresh_list_delay_ms > 0
+            and "windows-sign-out" in state.events
         )
-        if should_hold:
-            fresh_list_click_held = True
+        # A slow browser may cancel the offer before reaching the menu. Observe
+        # the real click synchronously, since the fixture records it over HTTP.
+        if waiting_for_offer and locator.get_attribute("id") == "cancelDialogBtn":
+            real_click(locator, *args, **kwargs)
+            fresh_list_handled = True
+            return
+        # A fast browser can reach the menu before the scheduled offer. Hold
+        # only the first click until the real dialog can intercept it.
+        if waiting_for_offer and "overflow-button" in (locator.get_attribute("class") or ""):
+            fresh_list_handled = True
             locator.page.locator("#logoffDialog").wait_for(state="visible", timeout=1_000)
             try:
                 real_click(locator, *args, **kwargs)
@@ -173,7 +178,7 @@ def no_winx_sequence(fixture_portal: Portal) -> None:
 @then("the fresh-list Fullscreen offer was cancelled without OK")
 def fresh_list_fullscreen_cancelled(fixture_portal: Portal) -> None:
     events = fixture_portal.state.events
-    assert "fullscreen-cancelled-fresh-list" in events
+    assert wait_for(lambda: "fullscreen-cancelled-fresh-list" in events)
     assert "fullscreen-accepted-fresh-list" not in events
 
 
@@ -181,7 +186,7 @@ def fresh_list_fullscreen_cancelled(fixture_portal: Portal) -> None:
 def blocked_fresh_list_click_retried(fixture_portal: Portal) -> None:
     events = fixture_portal.state.events
     assert "fresh-list-overflow-click-blocked" in events
-    assert "fullscreen-cancelled-fresh-list" in events
+    assert wait_for(lambda: "fullscreen-cancelled-fresh-list" in events)
     assert "fullscreen-accepted-fresh-list" not in events
 
 
