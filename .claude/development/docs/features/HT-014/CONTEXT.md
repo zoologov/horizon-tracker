@@ -135,8 +135,10 @@ After the Enter dispatch, confirmed page loss or navigation during guard inspect
 
 The tester verified the post-dispatch transition with sixteen independent probes. The full isolated Docker run of 951b9e2 passed 2,199 checks with 11 skips for tooling and 98.68% branch-aware coverage. All eleven tool checks passed on macOS. A new live run is still outstanding.
 
+Re-review ht-6rq found no blockers after verifying the post-dispatch page loss fix. The outcome of the earlier real trial remains a failure until a separately authorised trial of this correction proves otherwise.
+
 ## Current Phase
 
 - **Phase:** Review
-- **Current bead:** ht-6rq — recheck the complete permission contract
+- **Current bead:** ht-5u2 — document the Fullscreen and input safeguards
 - **Blockers:** No dependency blockers. Live validation requires a separate owner decision.

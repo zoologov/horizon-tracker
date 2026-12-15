@@ -7,7 +7,7 @@
 
 ## Current Bead
 
-**Bead:** ht-6rq — recheck the complete permission contract
+**Bead:** ht-5u2 — document the Fullscreen and input safeguards
 **Goal:** Recover a fresh sign-out verdict and retry safe report deliveries.
 **Done when:** The approved scenarios pass together, review and documentation are complete, and the owner has verified a separately authorised live run.
 
@@ -38,13 +38,13 @@
 | ht-6ey | Done | Exact title, sentence, button ownership, visibility, click safety and CSS-only spacing covered. 2,180 tests passed on Linux with eleven tool skips. |
 | ht-dr9 | Done | Added six independent controls and confirmed the final isolated source digest. |
 | ht-dua | Done | Two major findings and one minor finding routed to correction, verification and re-review. |
-| ht-5u2 | blocked | Documentation. |
+| ht-5u2 | ready | Align guidance and handover with the reviewed behavior. |
 | ht-3hw | Done | Fail closed on interrupted input, require visible controls to disappear and ignore decorative SVG. |
 | ht-7xb | Done | Seven independent browser probes passed. All 11 missing Docker tool checks passed on macOS. |
 | ht-fpl | Done | Original two findings fixed. The last post-dispatch guard lookup exposed a new major issue. |
 | ht-x4o | Done | Eight deterministic tests cover dismissal, loss and the negative controls. |
 | ht-dik | Done | Post-dispatch controls and network-isolated Linux run passed. |
-| ht-6rq | ready | Complete the independent review before documentation. |
+| ht-6rq | Done | Independent verdict OK for the complete correction range. |
 
 ## Notes
 
