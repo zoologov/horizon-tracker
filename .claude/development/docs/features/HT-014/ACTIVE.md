@@ -7,7 +7,7 @@
 
 ## Current Bead
 
-**Bead:** ht-51k — await authorised staged verification of the correction
+**Bead:** ht-51k — staged checkout verified, awaiting handover
 **Goal:** Recover a fresh sign-out verdict and retry safe report deliveries.
 **Done when:** The approved scenarios pass together, review and documentation are complete, and the owner has verified a separately authorised live run.
 
@@ -22,7 +22,8 @@
 - [x] Checked the scheduled outcome before staging d158cf1. The scheduled run skipped an absent session. Its notification failed.
 - [x] Corrected the Fullscreen permission check after the failed live run. Independent testing covered hidden controls, interrupted input, post-dispatch loss and ambiguous prompts.
 - [x] Final independent review returned OK after two correction loops. Documentation reflects fixture evidence only.
-- [ ] Obtain separate approval and fresh access for a staged check of the revised candidate. Confirm sign-out on the first attempt and receipt of the report before publication. No release.
+- [x] Staged b056212 outside the production checkout with owner approval. Verified the existing session ended within one application attempt. The owner received the fallback text.
+- [ ] Verify the external attendance record separately and obtain the publication decision. No release.
 
 ## Results
 
@@ -49,6 +50,20 @@
 | ht-6rq | Done | Independent verdict OK for the complete correction range. |
 
 ## Notes
+
+### Staged b056212 checkout on 2026-12-15
+
+The published v1.1.6 installation remained unchanged. The owner authorised checkout
+of an existing session only. No check-in ran. The client opened the desktop once and
+granted Fullscreen. The route read timed out at 20,044 ms. A single recovery login
+read fresh broker evidence at 30,500 ms. The follow-up status read agreed at
+30,923 ms. The process exited successfully with zero failed checkout attempts.
+The initial desktop log did not identify a Blast WebSocket by the expected path.
+Both photo requests failed while connecting. Telegram accepted the first text
+submission and the owner confirmed receipt. The temporary source was removed and
+both original timers were verified active.
+
+### Earlier staged d158cf1 trial
 
 One owner-authorised trial of d158cf1 ran outside the scheduled installation. The desktop
 opened, the check-in succeeded and its photo was delivered on the first send. Each checkout

@@ -139,8 +139,15 @@ Re-review ht-6rq found no blockers after verifying the post-dispatch page loss f
 
 The documentation handover covers the permission grant, client dismissal, post-Enter loss and broker verdict as distinct observations. The owner-approved d158cf1 live trial failed. The corrected version is local and requires a separate authorised trial.
 
+### Staged verification of b056212
+
+The approved checkout-only trial confirmed a missing session through the fresh broker
+list and the immediate status read after one route timeout. One recovery login was
+sufficient. No second desktop open or outer retry occurred. The owner received the
+fallback text after two photo connection errors. The test did not change production.
+
 ## Current Phase
 
 - **Phase:** Review
-- **Current bead:** ht-51k — await authorised staged verification of the correction
-- **Blockers:** No dependency blockers. Live validation requires a separate owner decision.
+- **Current bead:** ht-51k — staged checkout verified, awaiting handover
+- **Blockers:** External attendance confirmation and the owner’s publication decision remain separate.
