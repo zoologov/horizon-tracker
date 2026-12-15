@@ -474,3 +474,25 @@ def test_a_stale_hidden_item_cannot_confirm_status_after_a_silent_login_redirect
     recovered.keyboard.press.assert_not_called()
     assert isinstance(client.open_desktop, Mock)
     client.open_desktop.assert_called_once_with(DESKTOP)
+
+
+def test_no_initial_offer_consumes_the_grant_without_failing_checkout(
+    client: adapter.PlaywrightHorizonClient, page: Mock, caplog: pytest.LogCaptureFixture
+) -> None:
+    page.url = PORTAL + adapter.DESKTOP_ROUTE
+    client._checkout_fullscreen_grant_pending = True
+    controls = Mock(spec=Locator)
+    controls.first = controls
+    controls.wait_for.side_effect = PlaywrightTimeoutError(f"no offer {PASSWORD}")
+    page.locator.side_effect = None
+    page.locator.return_value = controls
+
+    with caplog.at_level(logging.INFO):
+        client._await_checkout_fullscreen(page)
+
+    assert not client._checkout_fullscreen_grant_pending
+    assert 0 < controls.wait_for.call_args.kwargs["timeout"] <= FAST.action_ms
+    controls.click.assert_not_called()
+    page.evaluate.assert_not_called()
+    assert PASSWORD not in caplog.text
+    assert "initial Fullscreen" in caplog.text

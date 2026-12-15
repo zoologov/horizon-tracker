@@ -113,7 +113,10 @@ class PortalState:
     fullscreen_again_after_ms: int = 0
     # The initial offer can arrive after the desktop is already painted and open.
     initial_fullscreen_delay_ms: int = 0
+    offer_initial_fullscreen: bool = True
     # A non-permission initial dialog proves checkout never accepts another dialog's OK.
+    initial_dialog_title: str = "Fullscreen"
+    omit_message_id: bool = False
     initial_dialog_message: str = "Click OK to grant permission for full screen"
     # The Windows Run dialog is already drawn in the remote canvas before checkout.
     run_already_open: bool = False
@@ -179,6 +182,9 @@ class PortalHandler(SimpleHTTPRequestHandler):
                     ),
                     "fullscreen_again_after_ms": self.state.fullscreen_again_after_ms,
                     "initial_fullscreen_delay_ms": self.state.initial_fullscreen_delay_ms,
+                    "offer_initial_fullscreen": self.state.offer_initial_fullscreen,
+                    "initial_dialog_title": self.state.initial_dialog_title,
+                    "omit_message_id": self.state.omit_message_id,
                     "initial_dialog_message": self.state.initial_dialog_message,
                     "fullscreen_on_surface_click": self.state.fullscreen_on_surface_click,
                     "fullscreen_on_start_click": self.state.fullscreen_on_start_click,
@@ -417,7 +423,7 @@ def offer_fullscreen(page: Page, state: PortalState, event: str) -> None:
     """Raise the fixture's desktop Fullscreen dialog at an asynchronous test boundary."""
     page.evaluate(
         """() => {
-            document.querySelector('#dialogMessage').textContent = 'Enter full screen mode?';
+            document.querySelector('#dialog .modal-body').textContent = 'Enter full screen mode?';
             document.querySelector('#dialog').hidden = false;
         }"""
     )

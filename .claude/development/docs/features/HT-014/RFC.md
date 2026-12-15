@@ -222,6 +222,14 @@ immediately after logoff. Preserve failure semantics for explicit refusals and u
 obstructions. Log sanitized phase, elapsed time and outcome. Keep normal authentication,
 the initial permission guard and the outer retry contract intact.
 
+**Initial dialog clarification, 2026-12-15.** The owner approved one checkout-only
+OK for a single visible dialog titled `Fullscreen` containing exactly
+`Click OK to grant permission for full screen.` with one optional final period,
+after whitespace normalization. Require its own unique visible OK and Cancel.
+An absent message ID must never cause an action timeout. Recheck at click time.
+For unknown or ambiguous content retain Cancel-only handling and fail closed on
+an uncleared overlay. No changes to morning dismissal or post-Enter recovery.
+
 **Telegram.** Render the report once and reuse the same payload. A ConnectError or
 ConnectTimeout permits one retry of that method after one second. Allow two photo attempts
 and two text attempts at most. Keep the 20-second HTTPX timeout capped by the remaining

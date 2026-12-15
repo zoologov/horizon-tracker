@@ -65,12 +65,51 @@ PASSWORD_FIELD = "#password"
 LOGIN_BUTTON = "#loginButton"
 DIALOG_OK = "#okDialogBtn"
 DIALOG_CANCEL = "#cancelDialogBtn"
-_DIALOG_MESSAGE = "#dialogMessage"
+_MODAL = ".modal-content"
 _FULLSCREEN_PERMISSION = "Click OK to grant permission for full screen"
 # A dialog the client shows over the remote surface, read by its buttons: the page holds
 # them only inside a dialog. The capture clicks Cancel, never OK, and waits out the rest.
 _SHOWN_DIALOG_CANCEL = f"{DIALOG_CANCEL}:visible"
 _SHOWN_DIALOG_OK = f"{DIALOG_OK}:visible"
+_SHOWN_MODAL = f"{_MODAL}:visible"
+_INITIAL_DIALOG = f"{_SHOWN_MODAL}, {_SHOWN_DIALOG_OK}, {_SHOWN_DIALOG_CANCEL}"
+
+# Identify and activate the very same button in one synchronous browser task. A
+# subsequent locator click could resolve to a different dialog after the check.
+_GRANT_FULLSCREEN = r"""({route, modal, ok, cancel, permission}) => {
+    const visible = el => {
+        const box = el.getBoundingClientRect();
+        return box.width > 0 && box.height > 0 &&
+            el.checkVisibility({checkOpacity: true, checkVisibilityCSS: true});
+    };
+    const unique = selector => {
+        const matches = Array.from(document.querySelectorAll(selector)).filter(visible);
+        return matches.length === 1 ? matches[0] : null;
+    };
+    const text = el => el.innerText.replace(/\s+/g, " ").trim();
+    const root = unique(modal);
+    const accept = unique(ok);
+    const decline = unique(cancel);
+    if (location.hash.split("?")[0] !== route || !root || !accept || !decline ||
+        !root.contains(accept) || !root.contains(decline) ||
+        text(accept) !== "OK" || text(decline) !== "Cancel") return false;
+
+    const full = text(root);
+    const parts = Array.from(root.querySelectorAll("*")).filter(visible).map(text);
+    if (!parts.includes("Fullscreen") || ![permission, permission + "."].some(sentence =>
+        parts.includes(sentence) && full === "Fullscreen " + sentence + " OK Cancel"
+    )) return false;
+
+    // A DOM click must not pass through an obstruction or a disabled control.
+    for (const button of [accept, decline]) {
+        const box = button.getBoundingClientRect();
+        const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+        if (!button.contains(hit) || button.matches(':disabled, [aria-disabled="true"]'))
+            return false;
+    }
+    accept.click();
+    return true;
+}"""
 # A tile is ``li#<id>`` with no title; the name is on its launch button, which also holds
 # the overflow button and, while it is open, the tile menu.
 LAUNCH_BUTTON = "button[id^='launch-']"
@@ -473,12 +512,16 @@ class PlaywrightHorizonClient:
         logger.warning("Horizon desktop not ready for Windows input")
         return False
 
+    def _input_blocked(self, page: Page, deadline: float) -> bool:
+        """A visible modal also blocks input when both client buttons have vanished."""
+        return self._dialog_in_the_way(page, deadline) or page.locator(_SHOWN_MODAL).count() > 0
+
     def _desktop_input_sample(self, deadline: float) -> bool | _Frame:
         """One input-readiness sample, judged on pixels without saving an artifact."""
         page = self._page
         if page is None or page.is_closed() or _route(page.url) != DESKTOP_ROUTE:
             return _Frame.STOP
-        if self._dialog_in_the_way(page, deadline):
+        if self._input_blocked(page, deadline):
             return _Frame.DIALOG
         surface = _largest_surface(page)
         if surface is None:
@@ -486,7 +529,7 @@ class PlaywrightHorizonClient:
         png = surface.screenshot(type="png", timeout=_remaining_ms(deadline))
         if not _frame_is_painted(page, png):
             return _Frame.WAIT
-        return True if not self._dialog_in_the_way(page, deadline) else _Frame.DIALOG
+        return True if not self._input_blocked(page, deadline) else _Frame.DIALOG
 
     def _dialog_in_the_way(self, page: Page, deadline: float) -> bool:
         """Cancel a client dialog over the desktop; True while one may still be in the frame.
@@ -528,15 +571,15 @@ class PlaywrightHorizonClient:
         # prevents a dialog it raised from receiving the keyboard action that follows.
         page = self._live_page()
         deadline = time.monotonic() + self._timeouts.action_ms / 1000
-        return not self._dialog_in_the_way(page, deadline)
+        return not self._input_blocked(page, deadline)
 
     def _windows_run_is_open(self, page: Page, surface: Locator) -> bool:
         """Recognise Windows Run in a frame bracketed by HTML Access dialog guards."""
         deadline = time.monotonic() + self._timeouts.desktop_paint_ms / 1000
-        if self._dialog_in_the_way(page, deadline):
+        if self._input_blocked(page, deadline):
             return False
         png = surface.screenshot(type="png", timeout=_remaining_ms(deadline))
-        if self._dialog_in_the_way(page, deadline):
+        if self._input_blocked(page, deadline):
             return False
         return _run_dialog_in_frame(page, png)
 
@@ -545,26 +588,34 @@ class PlaywrightHorizonClient:
         if not self._checkout_fullscreen_grant_pending:
             return
         deadline = time.monotonic() + self._timeouts.action_ms / 1000
-        page.locator(_SHOWN_DIALOG_OK).wait_for(state="visible", timeout=_remaining_ms(deadline))
+        try:
+            page.locator(_INITIAL_DIALOG).first.wait_for(timeout=_remaining_ms(deadline))
+        except PlaywrightTimeoutError:
+            self._checkout_fullscreen_grant_pending = False
+            logger.info("Horizon initial Fullscreen offer absent")
+            return
         self._grant_checkout_fullscreen(page, deadline)
 
     def _grant_checkout_fullscreen(self, page: Page, deadline: float) -> bool:
-        """Accept only the exact Fullscreen permission, then require its dialog to hide."""
-        self._checkout_fullscreen_grant_pending = False
-        ok = page.locator(_SHOWN_DIALOG_OK)
-        cancel = page.locator(_SHOWN_DIALOG_CANCEL)
-        message = page.locator(_DIALOG_MESSAGE)
-        permission = " ".join((message.text_content() or "").split())
-        if (
-            message.count() != 1
-            or permission != _FULLSCREEN_PERMISSION
-            or ok.count() != 1
-            or cancel.count() != 1
-        ):
+        """Consume the one initial grant, including when the offer changed or vanished."""
+        if not self._checkout_fullscreen_grant_pending:
             return False
-        ok.first.click(timeout=_remaining_ms(deadline))
+        self._checkout_fullscreen_grant_pending = False
+        if time.monotonic() >= deadline or not page.evaluate(
+            _GRANT_FULLSCREEN,
+            {
+                "route": DESKTOP_ROUTE,
+                "modal": _MODAL,
+                "ok": DIALOG_OK,
+                "cancel": DIALOG_CANCEL,
+                "permission": _FULLSCREEN_PERMISSION,
+            },
+        ):
+            logger.info("Horizon initial Fullscreen permission not granted")
+            return False
         logger.info("Horizon Fullscreen permission granted for checkout")
         self._wait_for_client_dialog_hidden(page, deadline)
+        page.locator(_SHOWN_MODAL).first.wait_for(state="hidden", timeout=_remaining_ms(deadline))
         return True
 
     def _open_windows_run(self, page: Page, surface: Locator) -> bool:
@@ -833,13 +884,15 @@ class PlaywrightHorizonClient:
     def _settle_desktop(self) -> bool | None:
         """Grant checkout's exact initial permission or cancel the morning offer."""
         page = self._live_page()
-        cancel = page.locator(DIALOG_CANCEL)
-        if _route(page.url) == DESKTOP_ROUTE and cancel.is_visible():
-            if self._checkout_fullscreen_grant_pending:
+        if _route(page.url) == DESKTOP_ROUTE:
+            if self._checkout_fullscreen_grant_pending and page.locator(_INITIAL_DIALOG).count():
                 deadline = time.monotonic() + self._timeouts.action_ms / 1000
-                if self._grant_checkout_fullscreen(page, deadline):
-                    return self._desktop_is_open() or None
-            cancel.click()
+                if not self._grant_checkout_fullscreen(page, deadline):
+                    self._dialog_in_the_way(page, deadline)
+            elif not self._checkout_fullscreen_grant_pending:
+                cancel = page.locator(DIALOG_CANCEL)
+                if cancel.is_visible():
+                    cancel.click()
         return self._desktop_is_open() or None
 
     def _tile(self, name: str) -> Locator:
@@ -886,8 +939,12 @@ class PlaywrightHorizonClient:
 
     def _open_tile_menu(self, tile: Locator) -> Locator:
         """Open the tile's "…" menu, wait for the menu itself, return its log-off item."""
-        tile.locator(TILE_MENU_BUTTON).first.click()
         menu = tile.locator(TILE_MENU)
+        # A previous read can time out during dismissal. The overflow button
+        # toggles the menu, so first finish closing the old one on this tile.
+        if menu.is_visible():
+            self._close_tile_menu(tile)
+        tile.locator(TILE_MENU_BUTTON).first.click()
         menu.wait_for(state="visible")
         return menu.locator(LOGOFF_MENU_ITEM)
 

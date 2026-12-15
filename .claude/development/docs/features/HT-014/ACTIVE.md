@@ -1,13 +1,13 @@
 # ACTIVE: HT-014 — Confirm sign-out and deliver run reports
 
 > **Last updated:** 2026-12-15
-> **Phase:** Review
+> **Phase:** Development
 
 ---
 
 ## Current Bead
 
-**Bead:** ht-51k — await final verification and owner-approved live evidence
+**Bead:** ht-dr9 — independently verify the initial permission
 **Goal:** Recover a fresh sign-out verdict and retry safe report deliveries.
 **Done when:** The approved scenarios pass together, review and documentation are complete, and the owner has verified a separately authorised live run.
 
@@ -16,10 +16,11 @@
 - [x] Scope, PRD, RFC, CONTEXT and PLAN approved on 2026-12-15.
 - [x] Five new tasks attached to the existing parent. The old four tasks stay closed.
 - [x] Both implementations passed their focused controls and the combined local Gate.
-- [ ] Record one complete suite on the final fixture revision. The preceding full run had a single screenshot timeout.
+- [x] Full suite at d158cf1 in isolated Docker on Ubuntu 24.04 and 22.04 (Linux arm64). Both runs passed 2,157 tests with eleven skips and 98.52% coverage. The eleven missing tool checks passed on macOS. The two systemd cases skipped in the supplemental macOS run passed on Linux.
 - [x] Independent verification, correction of both major findings, re-review and documentation.
 - [x] Isolated Linux tests used a local fixture with external networking disabled. All four timing controls passed in three final targeted rounds.
-- [ ] Staged live evidence and PR after owner approval. No release.
+- [x] Checked the scheduled outcome before staging d158cf1. The scheduled run skipped an absent session. Its notification failed.
+- [ ] Confirm sign-out on the first attempt and verify report receipt before publication. No release.
 
 ## Results
 
@@ -34,19 +35,25 @@
 | ht-5d3 | Done | Verified both review findings with controlled regressions and preserved the two independent probes. |
 | ht-e30 | Done | Independent re-review returned OK. Both major findings were resolved. |
 | ht-rgr | Done | Checked 20 relative links, all eight approved scenario names and 21 adapter scenario references. Updated the operating guide and six specifications. |
+| ht-6ey | Done | 14 initial controls and 3 menu checks passed before the full Docker rerun. Runtime settings stayed unchanged. |
+| ht-dr9 | ready | Independently check permission identity, timing and safe failure. |
+| ht-dua | blocked | Safety review. |
+| ht-5u2 | blocked | Documentation. |
 
 ## Notes
 
-All development, test, review and documentation work is local. The live host still runs
-v1.1.6. No functional test in this work item used a real account. The temporary Linux
-room was deleted after verification. For the next live check, stage the candidate in
-isolation from the timers. Confirm the Windows record externally, require a fresh
+One owner-authorised trial of d158cf1 ran outside the scheduled installation. The desktop
+opened, the check-in succeeded and its photo was delivered on the first send. Each checkout
+attempt timed out before any confirmation marker. The owner confirmed the Fullscreen
+permission was visible on the final image. Telegram delivered that photo on its second
+connection attempt. The temporary source was removed and production remains on v1.1.6.
+A new cycle requires separate permission. Confirm the Windows record externally, require a fresh
 broker verdict within the first application attempt and check report receipt. Do not
 infer delivery from a successful Horizon exit code. Live validation and publication
 require separate owner decisions.
 
 
-The production check and the November experiment both required a later login to
+The earlier v1.1.6 check and the November experiment both required a later login to
 establish that the desktop had no session. The owner confirmed the latest Windows records.
 Both sends for the morning report encountered connection errors. The evening report arrived.
 No direct production operation is authorised by this work item.

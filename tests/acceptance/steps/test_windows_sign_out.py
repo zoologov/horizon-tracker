@@ -293,3 +293,9 @@ def unconfirmed(fixture_portal: Portal, checkout_report: RunReport) -> None:
     assert checkout_report.outcome is Outcome.FAILED
     assert checkout_report.reason is Reason.LOGOFF_NOT_CONFIRMED
     assert fixture_portal.state.events.count("blast-open") == 1
+
+
+@given("the Fullscreen sentence ends in a period and has no message ID")
+def initial_fullscreen_without_message_id(fixture_portal: Portal) -> None:
+    fixture_portal.state.initial_dialog_message = "Click OK to grant permission for full screen."
+    fixture_portal.state.omit_message_id = True

@@ -32,9 +32,12 @@ Each feature has a `SPEC.md` (Purpose, How it works, Invariants, API, Testing):
 - **[Horizon Playwright client](features/horizon-playwright-client/SPEC.md)** —
   `horizon_playwright.py` limits screenshots to the desktop and launch list. The
   adapter skips page screenshots if login controls remain or the page cannot be
-  inspected. Checkout can accept the exact initial Fullscreen permission once.
-  Morning and later dialogs remain Cancel-only. Confirmation requires the named
-  tile and a present, hidden Log Off item. Losing the page or session during a read
+  inspected. Checkout checks one visible Fullscreen title, the exact permission
+  sentence with an optional final period and both controls in the same modal.
+  It may grant the initial offer once even without a message ID. Morning and later
+  dialogs remain Cancel-only. Confirmation requires the named tile and a present,
+  hidden Log Off item. A status read closes any menu still visible on that tile
+  before reopening it. Losing the page or session during a read
   or between polls allows one recovery login across all confirmation steps. The
   adapter then checks the fresh list without repeating Windows input.
 - **[isdayoff.ru calendar](features/isdayoff-calendar/SPEC.md)** — `isdayoff.py`: the

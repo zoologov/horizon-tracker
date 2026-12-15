@@ -25,12 +25,16 @@ graph TD
     B11 --> B12
     B12 --> B13[BEAD-13 Re-review]
     B13 --> B09[BEAD-09 Documentation]
-    B09 --> G[Combined checks]
+    B09 --> B14[BEAD-14 Fullscreen correction]
+    B14 --> B15[BEAD-15 Verification]
+    B15 --> B16[BEAD-16 Review]
+    B16 --> B17[BEAD-17 Documentation]
+    B17 --> G[Combined checks]
     G --> V[Owner-approved VPS validation]
     V --> PR[One pull request]
 ```
 
-**Critical path:** The longer of BEAD-05 and BEAD-06 → BEAD-07 → BEAD-08 → BEAD-10 and BEAD-11 → BEAD-12 → BEAD-13 → BEAD-09 →
+**Critical path:** The longer of BEAD-05 and BEAD-06 → BEAD-07 → BEAD-08 → BEAD-10 and BEAD-11 → BEAD-12 → BEAD-13 → BEAD-09 → BEAD-14 → BEAD-15 → BEAD-16 → BEAD-17 →
 combined checks → authorised VPS validation → PR. The two development beads have no
 dependency on each other. Confirm concurrency through `beadloom waves` before launch.
 
@@ -47,6 +51,10 @@ dependency on each other. Confirm concurrency through `beadloom waves` before la
 | BEAD-11 | ht-bik | Reject ambiguous repeated delivery fields | P1 | 08 |
 | BEAD-12 | ht-5d3 | Verify the corrections together | P1 | 10, 11 |
 | BEAD-13 | ht-e30 | Independently review the corrections | P1 | 12 |
+| BEAD-14 | ht-6ey | Recognise the initial Fullscreen permission without a message ID | P1 | 09 |
+| BEAD-15 | ht-dr9 | Check identity, timing, dismissal and retained focus | P1 | 14 |
+| BEAD-16 | ht-dua | Review the initial grant and input safety | P1 | 15 |
+| BEAD-17 | ht-5u2 | Document the observed blocker and revised handling | P1 | 16 |
 
 ## Bead Details
 
@@ -203,3 +211,28 @@ Review the combined changes again against the approved requirements and both fin
 
 **Done when**
 - [ ] An independent OK verdict unblocks documentation.
+
+## Fullscreen correction after the first staged run
+
+### BEAD-14: Recognise the owner-confirmed permission
+
+Reproduce the initial offer without a message ID and with the exact title and permission
+sentence. Handle both punctuation forms. Require unambiguous visible controls from the
+same dialog at grant time. Unknown offers may only be cancelled. Never issue Windows
+input through a visible or unresolved overlay. Keep the shared confirmation deadline.
+
+### BEAD-15: Verify identity and timing
+
+Use local fixtures for missing, hidden, late, duplicate, replaced and unexpected dialogs.
+Prove at most one grant, no late or morning grants, and no duplicate input. Verify both
+the unit test room and an isolated browser, including the previous confirmation controls.
+
+### BEAD-16: Review safety
+
+Require an independent review of initial permission scope, data exposure, deadlines
+and the unchanged morning and confirmation paths before documentation.
+
+### BEAD-17: Update guidance
+
+Record the actual policy and remaining verification limits. Rerun all gates and obtain
+new operator approval for any real cycle. A failed staged run blocks publication.

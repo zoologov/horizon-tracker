@@ -312,6 +312,29 @@ def test_reading_the_state_waits_for_the_tile_menu_to_close(
     assert states == [SessionState.DISCONNECTED] * 3
 
 
+def test_status_reopens_a_tile_menu_left_visible_by_an_interrupted_read(
+    client: PlaywrightHorizonClient, portal: Portal
+) -> None:
+    portal.state.session = "disconnected"
+    client.login()
+    assert client.desktop_status(DESKTOP).state is SessionState.DISCONNECTED
+
+    # Leave the previous menu visible, as if its close timed out. Its stale DOM
+    # contradicts the active session in the list that builds each new menu.
+    tile = client._tile(DESKTOP)
+    tile.locator(horizon_playwright.TILE_MENU_BUTTON).click()
+    menu = tile.locator(horizon_playwright.TILE_MENU)
+    menu.wait_for(state="visible")
+    menu.locator(horizon_playwright.LOGOFF_MENU_ITEM).evaluate("item => item.hidden = true")
+
+    assert client.desktop_status(DESKTOP).state is SessionState.DISCONNECTED
+
+    assert not menu.is_visible()
+    assert portal.state.events.count("login-accepted") == 1
+    assert "kill-session" not in portal.state.events
+    assert "blast-open" not in portal.state.events
+
+
 @pytest.mark.parametrize("step", ["desktop_status", "open_desktop", "log_off"])
 def test_an_unknown_desktop_is_not_found(
     client: PlaywrightHorizonClient, portal: Portal, step: str
@@ -502,6 +525,145 @@ def test_log_off_grants_a_delayed_initial_fullscreen_permission_once(
     )
     assert input_barriers == [(True, True, True), (True, True, True)]
     assert client.desktop_status(DESKTOP).state is SessionState.NO_SESSION
+
+
+@pytest.mark.parametrize("period", ["", "."])
+def test_initial_fullscreen_without_message_id(
+    make_client: Callable[..., PlaywrightHorizonClient], portal: Portal, period: str
+) -> None:
+    portal.state.session = "disconnected"
+    portal.state.paint_desktop = "rgb(0, 120, 215)"
+    portal.state.run_already_open = True
+    portal.state.omit_message_id = True
+    portal.state.initial_dialog_message = f"Click OK to grant permission for full screen{period}"
+    client = make_client(run_kind=RunKind.CHECKOUT)
+    client.login()
+
+    client.log_off(DESKTOP)
+
+    events = portal.state.events
+    assert events.count("fullscreen-accepted") == 1
+    assert events.count("windows-input:Existing Run|shutdown /l|Enter") == 1
+    assert events.index("fullscreen-accepted") < events.index("windows-sign-out")
+    assert "kill-session" not in events
+    assert client.desktop_status(DESKTOP).state is SessionState.NO_SESSION
+
+
+@pytest.mark.parametrize("title", ["", "Log Off Desktop"])
+def test_initial_permission_without_the_fullscreen_title_is_cancelled(
+    make_client: Callable[..., PlaywrightHorizonClient], portal: Portal, title: str
+) -> None:
+    portal.state.session = "disconnected"
+    portal.state.paint_desktop = "rgb(0, 120, 215)"
+    portal.state.run_already_open = True
+    portal.state.initial_dialog_title = title
+    client = make_client(run_kind=RunKind.CHECKOUT)
+    client.login()
+
+    client.log_off(DESKTOP)
+
+    assert "fullscreen-accepted" not in portal.state.events
+    assert "fullscreen-cancelled" in portal.state.events
+    assert portal.state.events.count("windows-sign-out") == 1
+
+
+@pytest.mark.parametrize("change", ["absent", "vanished", "replaced"])
+def test_checkout_observes_the_current_initial_offer_at_grant_time(
+    make_client: Callable[..., PlaywrightHorizonClient],
+    portal: Portal,
+    monkeypatch: pytest.MonkeyPatch,
+    change: str,
+) -> None:
+    portal.state.session = "disconnected"
+    portal.state.paint_desktop = "rgb(0, 120, 215)"
+    portal.state.run_already_open = True
+    portal.state.initial_fullscreen_delay_ms = INITIAL_FULLSCREEN_DELAY_MS
+    portal.state.offer_initial_fullscreen = change != "absent"
+    client = make_client(run_kind=RunKind.CHECKOUT)
+    client.login()
+    page = client._live_page()
+    evaluate = page.evaluate
+    observations: list[str] = []
+
+    def change_before_grant(expression: str, arg: object = None) -> object:
+        if expression == horizon_playwright._GRANT_FULLSCREEN:
+            observations.append(change)
+            assert page.locator("#okDialogBtn").is_visible()
+            if change == "vanished":
+                evaluate("document.querySelector('#dialog').hidden = true")
+            else:
+                evaluate("document.querySelector('.modal-body').textContent = 'Log Off Desktop'")
+        return evaluate(expression, arg)
+
+    monkeypatch.setattr(page, "evaluate", change_before_grant)
+    client.log_off(DESKTOP)
+
+    assert observations == ([] if change == "absent" else [change])
+    events = portal.state.events
+    assert "fullscreen-accepted" not in events
+    if change == "replaced":
+        assert "fullscreen-cancelled" in events
+    assert events.count("windows-input:Existing Run|shutdown /l|Enter") == 1
+    assert "kill-session" not in events
+
+
+@pytest.mark.parametrize(
+    "shape",
+    [
+        "exact",
+        "extra",
+        "double-period",
+        "duplicate",
+        "hidden-decoy",
+        "other-controls",
+        "hidden-title",
+    ],
+)
+def test_only_a_unique_visible_fullscreen_permission_can_get_ok(
+    client: PlaywrightHorizonClient, shape: str
+) -> None:
+    """The production selector cannot depend on the test portal's heading class or ID."""
+    page = client._new_page()
+    page.set_content(
+        """<div class="modal-content">
+            <header>Fullscreen</header>
+            <section> Click OK to grant permission for   full screen. </section>
+            <button id="okDialogBtn">OK</button> <button id="cancelDialogBtn">Cancel</button>
+        </div>"""
+    )
+    page.evaluate(
+        """shape => {
+            location.hash = '#/desktop';
+            const modal = document.querySelector('.modal-content');
+            const body = modal.querySelector('section');
+            if (shape === 'extra') body.append(' Discard changes?');
+            if (shape === 'double-period') body.append('.');
+            if (shape === 'duplicate') document.body.append(modal.cloneNode(true));
+            if (shape === 'hidden-decoy') {
+                const decoy = modal.cloneNode(true);
+                decoy.hidden = true;
+                document.body.prepend(decoy);
+                body.textContent = 'Log Off Desktop';
+            }
+            if (shape === 'hidden-title') modal.querySelector('header').hidden = true;
+            if (shape === 'other-controls') {
+                const ok = modal.querySelector('#okDialogBtn');
+                ok.removeAttribute('id');
+                document.body.append(Object.assign(ok.cloneNode(true), {id:'okDialogBtn'}));
+            }
+            window.grants = 0;
+            document.addEventListener('click', event => {
+                if (event.target.id === 'okDialogBtn') window.grants++;
+                modal.hidden = true;
+            });
+        }""",
+        shape,
+    )
+    client._checkout_fullscreen_grant_pending = True
+    deadline = time.monotonic() + FAST.action_ms / 1000
+    assert client._grant_checkout_fullscreen(page, deadline) is (shape == "exact")
+    assert not client._grant_checkout_fullscreen(page, deadline)
+    assert page.evaluate("window.grants") == int(shape == "exact")
 
 
 def test_log_off_never_accepts_ok_on_another_initial_dialog(

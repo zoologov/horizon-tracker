@@ -77,3 +77,14 @@ Feature: Windows sign-out through Horizon HTML Access
     Then the check-out fails without broker confirmation
     And Windows received Enter exactly once
     And no kill-session command reached the broker
+
+  @bead:ht-6ey
+  Scenario: Checkout recognises the initial Fullscreen permission without a message ID
+    Given the fixture portal's desktop has a disconnected session
+    And the fixture delays its initial Fullscreen permission
+    And the Fullscreen sentence ends in a period and has no message ID
+    When the Playwright client logs off "DEV desktop"
+    Then the initial Fullscreen permission was granted once before Start and Run input
+    And Windows received Enter exactly once
+    And no kill-session command reached the broker
+    And the desktop has no session on the fixture broker

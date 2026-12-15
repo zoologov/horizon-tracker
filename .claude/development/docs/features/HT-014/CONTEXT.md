@@ -108,8 +108,19 @@ The independent re-review verified the page-loss and duplicate-reply controls. I
 
 The documentation wave refreshed the adapter and external contracts and operating guidance. The final local unit, notification and CLI selection passed 1,983 tests with five skips on Darwin. Do not treat targeted validation as a single full run of the final fixture revision.
 
+### Live check of d158cf1
+
+The owner confirmed an initial Fullscreen modal with the standard permission sentence
+ending in a period. Unlike the earlier confirmation defect, this trial never logged a
+post-Enter phase. The current adapter waits for a message ID which was absent previously.
+The screenshot cannot establish an element ID. The owner approved an exact initial
+Fullscreen check with an optional trailing period and no dependency on that ID. Use
+Cancel for other dialogs and fail safely if the overlay cannot be dismissed.
+
+The dedicated dialog fixture reproduced the missing message ID and optional period. An open-menu regression also showed the follow-up desktop status could toggle stale controls. The corrected Docker suite on Ubuntu 24.04 passed 2,174 tests with eleven tooling skips and 98.49% coverage. The owner-confirmed screenshot establishes the wording and visible buttons. It does not establish the precise DOM structure.
+
 ## Current Phase
 
-- **Phase:** Review
-- **Current bead:** ht-51k — await final verification and owner-approved live evidence
+- **Phase:** Development
+- **Current bead:** ht-dr9 — independently verify the initial permission
 - **Blockers:** No dependency blockers. Live validation requires a separate owner decision.

@@ -48,7 +48,7 @@ with a presence verdict. The surface below is the one the code reads.
 | desktop tiles | `#/launchitems`. A tile is `li:has(> button[id^='launch-'])`, its title on the launch button |
 | tile menu | `button.overflow-button[aria-haspopup]` opens `.content-menu .context-menu-container` |
 | log off item | `#menu-item-logoff-btn`, hidden (the `hidden` attribute) when the desktop holds no session |
-| dialogs | `#okDialogBtn`, `#cancelDialogBtn` |
+| dialogs | `#okDialogBtn`, `#cancelDialogBtn`, `.modal-content` for the initial permission |
 | desktop | `#/desktop`. The remote surface is a `canvas` or `video` inside `#canvas-container` |
 
 #### `http:horizon-broker-session` — horizon-portal → horizon-playwright-client
@@ -84,9 +84,12 @@ never a broker document's content.
 #### `blast:desktop-session` — horizon-portal → horizon-playwright-client
 
 - **Opening.** A click on the tile's launch button opens `#/desktop`. The client offers
-  Fullscreen in a dialog. Morning check-in cancels it (Cancel, never OK). Checkout grants only
-  the exact known `Click OK to grant permission for full screen` permission once, through the
-  existing visible `#okDialogBtn`, and waits for both dialog buttons to hide. The desktop counts
+  Fullscreen in a dialog. Morning check-in cancels it. Checkout may grant only a
+  single initial offer with the visible title `Fullscreen` and the exact visible
+  sentence `Click OK to grant permission for full screen.` after normalizing whitespace.
+  The final period is optional. Both unique visible buttons must be in the same
+  visible modal. The adapter checks and activates OK atomically without requiring a
+  message ID. It waits for the modal and both buttons to hide. The desktop counts
   as open once a canvas inside `#canvas-container` has a non-zero size, within 90 s, and
   otherwise the result is `DESKTOP_DID_NOT_OPEN`.
 - **The WebSocket.** The Blast session is a WebSocket on a path that starts with `/r/` or
@@ -97,9 +100,10 @@ never a broker document's content.
   Windows session lives on until the evening's sign-out.
 - **Windows sign-out.** The evening opens the desktop and grants only the exact initial
   Fullscreen permission once. If that offer arrives after the painted desktop, the adapter
-  awaits its visible OK control rather than adding an input delay. Full hide and restored
-  painted surface focus precede any Windows input. Other dialog text and every later offer
-  remain Cancel-only. The adapter guards every action with painted/dialog-free readiness and
+  waits up to the action timeout for a visible modal or either button. An absent or
+  vanished offer consumes the grant opportunity. Visible client modals must clear
+  before the adapter restores focus to a painted surface and sends Windows input.
+  Other dialog text and every later offer remain Cancel-only. The adapter guards every action with painted/dialog-free readiness and
   restored surface focus. It reuses an existing Windows
   Run dialog recognised between HTML Access dialog guards by title/body/input geometry
   measured from the v1.1.6 production frame. Its contrasting input border can be dark or
