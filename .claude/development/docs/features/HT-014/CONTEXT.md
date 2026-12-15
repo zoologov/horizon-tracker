@@ -100,8 +100,10 @@ The first independent check found that a stale login form could be captured afte
 
 Development snapshot 105c9a6 passed 2,140 cases with three skips in isolated Linux on Chrome 159 at 98.50% total coverage. Three additional CLI checks passed separately on the same source. The owner has not approved live exercise of this candidate.
 
+Review ht-e4v found two major issues. The first correction extends the existing recovery allowance to a lost page during either menu read or the poll wait. The other rejects duplicate Telegram fields before JSON decoding can hide a contradiction. The production timeout and public contracts stay fixed.
+
 ## Current Phase
 
-- **Phase:** Review
-- **Current bead:** ht-e4v — independent review
+- **Phase:** Development
+- **Current bead:** ht-5d3 — verify the review corrections
 - **Blockers:** No dependency blockers. Live validation requires a separate owner decision.

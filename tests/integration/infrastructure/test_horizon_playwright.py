@@ -1114,7 +1114,8 @@ def test_a_log_off_is_confirmed_only_once_a_fresh_list_shows_the_session_gone(
     portal.state.session = "disconnected"
     portal.state.paint_desktop = "rgb(0, 120, 215)"
     portal.state.logoff_lag_lists = 2
-    client = make_client(run_kind=RunKind.CHECKOUT)
+    # Three fresh lists and the immediate status read each wait for a real menu to close.
+    client = make_client(run_kind=RunKind.CHECKOUT, timeouts=replace(FAST, logoff_confirm_ms=6_000))
     client.login()
 
     client.log_off(DESKTOP)
@@ -1866,11 +1867,13 @@ def test_the_photo_waits_no_longer_than_the_capture_has_left(
 
 
 def test_a_page_closed_after_a_blank_sample_stops_the_capture_without_a_failure(
-    client: PlaywrightHorizonClient,
+    make_client: Callable[..., PlaywrightHorizonClient],
     artifacts: RecordingArtifacts,
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
+    # Leave a full sample interval after the real page closes so the loop can observe it.
+    client = make_client(timeouts=replace(FAST, desktop_paint_ms=SHORT_PAINT_MS))
     client.login()
     client.open_desktop(DESKTOP)
     paint_remote_surface(client, "rgb(0, 0, 0)")
@@ -2051,7 +2054,8 @@ def test_a_log_off_is_finally_photographed_only_once_the_broker_has_ended_the_se
         return real_screenshot(page, *args, **kwargs)
 
     monkeypatch.setattr(Page, "screenshot", spy)
-    client = make_client(run_kind=RunKind.CHECKOUT)
+    # Allow three fresh lists before the final photo takes its share of the time left.
+    client = make_client(run_kind=RunKind.CHECKOUT, timeouts=replace(FAST, logoff_confirm_ms=6_000))
     client.login()
 
     shot = client.log_off(DESKTOP)

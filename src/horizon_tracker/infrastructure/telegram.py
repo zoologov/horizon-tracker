@@ -79,18 +79,36 @@ class _Delivery:
     detail: str
 
 
+def _unique_fields(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    """Reject repeated JSON keys before the decoder can silently keep the last verdict."""
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("duplicate JSON field")
+    return fields
+
+
+def _invalid_constant(value: str) -> None:
+    """The default decoder accepts NaN and infinities outside the JSON grammar."""
+    raise ValueError("invalid JSON number")
+
+
 def _response_outcome(response: httpx.Response) -> _Outcome:
     """Only a positive acknowledgement or an explicit refusal settles delivery."""
     if response.status_code != httpx.codes.OK and not response.is_client_error:
         return "uncertain"
     try:
-        body = response.json()
+        body = response.json(object_pairs_hook=_unique_fields, parse_constant=_invalid_constant)
     except (ValueError, RecursionError):
         return "uncertain"
-    ok = body.get("ok") if isinstance(body, dict) else None
-    if ok is False:
+    if not isinstance(body, dict):
+        return "uncertain"
+    if body.get("ok") is False and "result" not in body:
         return "refused"
-    if ok is True and response.status_code == httpx.codes.OK:
+    if (
+        body.get("ok") is True
+        and "error_code" not in body
+        and response.status_code == httpx.codes.OK
+    ):
         return "delivered"
     return "uncertain"
 

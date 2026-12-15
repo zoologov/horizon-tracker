@@ -513,6 +513,15 @@ def test_only_connection_errors_are_retried(
         (200, b"[]"),
         (200, b"{}"),
         (200, b'{"ok": 1}'),
+        (200, b'{"ok":true,"ok":false}'),
+        (200, b'{"ok":false,"ok":true}'),
+        (200, b'{"ok":false,"ok":false}'),
+        (200, b'{"ok":true,"ok":true}'),
+        (400, rb'{"ok":true,"\u006fk":false}'),
+        (400, b'{"ok":false,"description":"a","description":"b"}'),
+        (200, b'{"ok":false,"result":{"message_id":1}}'),
+        (200, b'{"ok":true,"error_code":400}'),
+        (400, b'{"ok":false,"error_code":NaN}'),
         (204, b""),
         (400, b'{"ok": true}'),
         (500, b"internal error"),
@@ -525,6 +534,7 @@ def test_an_ambiguous_server_answer_never_triggers_a_second_submission(
     screenshot: Path,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
+    caplog.set_level(logging.INFO)
     api = BotApi({"sendPhoto": lambda request: httpx.Response(status, content=body)})
 
     _notifier(api).send(_failure_with_screenshot(screenshot))

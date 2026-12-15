@@ -34,13 +34,16 @@ Each feature has a `SPEC.md` (Purpose, How it works, Invariants, API, Testing):
   adapter skips page screenshots if login controls remain or the page cannot be
   inspected. Checkout can accept the exact initial Fullscreen permission once.
   Morning and later dialogs remain Cancel-only. Confirmation requires the named
-  tile and a present, hidden Log Off item. A disconnected client alone provides no such evidence.
+  tile and a present, hidden Log Off item. Losing the page or session during a read
+  or between polls allows one recovery login across all confirmation steps. The
+  adapter then checks the fresh list without repeating Windows input.
 - **[isdayoff.ru calendar](features/isdayoff-calendar/SPEC.md)** — `isdayoff.py`: the
   day code turned into `True`, `False` or `None`.
 - **[Telegram notifier](features/telegram-notifier/SPEC.md)** — `telegram.py` shares one
-  90-second budget across photo and text submissions. It records a single delivery
-  outcome without logging report content or credentials. Delivery failures leave the
-  run result unchanged.
+  90-second budget across photo and text submissions. Repeated JSON fields or
+  contradictory replies leave delivery uncertain and stop further submissions.
+  The adapter logs one outcome without report content or credentials. A delivery
+  failure leaves the run result unchanged.
 - **[Settings](features/settings/SPEC.md)** — `config.py`: the environment variables,
   their defaults and checks, and the masked `repr`.
 - **[Artifact store](features/artifact-store/SPEC.md)** — `artifacts.py`: screenshot

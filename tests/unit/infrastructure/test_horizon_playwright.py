@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest.mock import Mock, call
 
 import pytest
+from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import Locator, Page
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
@@ -364,3 +365,89 @@ def test_normal_reload_latency_does_not_force_login_at_the_end_of_active_polling
     assert clock.monotonic() - started <= FAST.logoff_confirm_ms / 1000
     recovered.goto.assert_not_called()
     assert page.keyboard.press.call_args_list == [call("Control+A"), call("Enter")]
+
+
+@pytest.mark.parametrize("phase", ["broker", "status", "poll"])
+@pytest.mark.parametrize("loss", ["closed", "expired"])
+def test_confirmed_session_loss_restarts_only_the_read(
+    client: adapter.PlaywrightHorizonClient,
+    page: Mock,
+    recovered: Mock,
+    clock: Clock,
+    phase: str,
+    loss: str,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    def lose_page() -> None:
+        clock.advance(500)
+        if loss == "closed":
+            page.is_closed.return_value = True
+        else:
+            page.url = PORTAL + adapter.LOGIN_ROUTE
+        raise PlaywrightError(f"lost {PASSWORD}")
+
+    def read(*args: object, **kwargs: object) -> None:
+        if page.reload.called and phase != "poll":
+            lose_page()
+
+    def pause(timeout: int) -> None:
+        if timeout == FAST.poll_ms:
+            lose_page()
+
+    if phase == "status":
+        client.log_off(DESKTOP)
+    page.locator(adapter.LOGOFF_MENU_ITEM).get_attribute.side_effect = read
+    page.wait_for_timeout.side_effect = pause
+    with caplog.at_level(logging.INFO):
+        if phase != "status":
+            client.log_off(DESKTOP)
+        assert client.desktop_status(DESKTOP).state is SessionState.NO_SESSION
+
+    assert "phase=poll" in caplog.text if phase == "poll" else "phase=logoff_item" in caplog.text
+    assert "outcome=session_lost" in caplog.text
+    assert PASSWORD not in caplog.text
+    recovered.goto.assert_called_once()
+    assert 0 < recovered.goto.call_args.kwargs["timeout"] <= FAST.logoff_confirm_ms - 500
+    assert page.keyboard.press.call_args_list == [call("Control+A"), call("Enter")]
+    assert not recovered.keyboard.press.called
+    assert isinstance(client.open_desktop, Mock)
+    client.open_desktop.assert_called_once_with(DESKTOP)
+
+
+@pytest.mark.parametrize("fault", ["obstruction", "refusal", "second_loss", "expired_budget"])
+def test_a_broken_item_read_does_not_authorise_another_desktop_action(
+    client: adapter.PlaywrightHorizonClient,
+    page: Mock,
+    recovered: Mock,
+    clock: Clock,
+    fault: str,
+) -> None:
+    def fail_read(*args: object, **kwargs: object) -> None:
+        if not page.reload.called:
+            return
+        if fault != "obstruction":
+            page.is_closed.return_value = True
+        if fault == "expired_budget":
+            clock.advance(FAST.logoff_confirm_ms)
+        raise PlaywrightTimeoutError("item unavailable")
+
+    def lose_again(*args: object, **kwargs: object) -> None:
+        recovered.is_closed.return_value = True
+        raise PlaywrightError("second page lost")
+
+    page.locator(adapter.LOGOFF_MENU_ITEM).get_attribute.side_effect = fail_read
+    if fault == "refusal":
+        recovered.url = PORTAL + adapter.LOGIN_ROUTE
+        recovered.locator(adapter.DIALOG_OK).is_visible.return_value = True
+    elif fault == "second_loss":
+        recovered.locator(adapter.LOGOFF_MENU_ITEM).get_attribute.side_effect = lose_again
+
+    with pytest.raises(HorizonClientError) as caught:
+        client.log_off(DESKTOP)
+    expected = Reason.LOGIN_REJECTED if fault == "refusal" else Reason.LOGOFF_NOT_CONFIRMED
+    assert caught.value.reason is expected
+    assert recovered.goto.call_count == int(fault in {"refusal", "second_loss"})
+    assert page.keyboard.press.call_args_list == [call("Control+A"), call("Enter")]
+    assert not recovered.keyboard.press.called
+    assert isinstance(client.open_desktop, Mock)
+    client.open_desktop.assert_called_once_with(DESKTOP)

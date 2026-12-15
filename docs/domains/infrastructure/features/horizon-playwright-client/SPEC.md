@@ -281,13 +281,20 @@ can still be visible while the browser renders the new route. It cannot establis
 a second expiry during that transition. A failed recovery list check takes no
 screenshot, even if the hash already says `#/launchitems`. Recovery sends no
 Windows input.
-An explicit refusal remains `LOGIN_REJECTED`. A second loss of the web session fails
-confirmation. A visible session leads to another poll while time remains.
+
+An explicit refusal remains `LOGIN_REJECTED`. A visible session leads to another
+poll while time remains.
+
+If the page closes or returns to `#/home` during the menu read, the immediate status
+read or the pause between polls, the adapter discards that read. With time and the
+one recovery login still available, it authenticates and reads the new list. A missing
+item or an unrelated obstruction on a live list cannot trigger that recovery. A second
+loss or an expired deadline leaves sign-out unconfirmed.
 
 The adapter finds the tile by its launch button's title. It cancels a visible client
 dialog and waits for both buttons to hide. If a later dialog intercepts the overflow
 click, the adapter limits that click to 1,000 ms, cancels the dialog and repeats only
-the menu opening. A timeout without a visible client dialog propagates immediately.
+the menu opening. On a live list a timeout without a visible dialog propagates immediately.
 A dialog with only OK must disappear on its own. The adapter never accepts it.
 
 Only a present `#menu-item-logoff-btn` with the `hidden` attribute in the named
@@ -312,8 +319,10 @@ the browser process to return on an exact wall-clock tick.
 
 Diagnostic entries contain `phase`, `elapsed_ms` since Enter and `outcome`. Look for
 `route`, `reload`, `list` or `login` failures before the menu read. A `logoff_item`
-failure describes the control read. A `broker` or `status` entry reports `active`
-or `confirmed`. Logs omit the desktop name, URLs, credentials and raw exception text.
+failure describes the control read. The `poll` phase covers the wait between reads.
+A `session_lost` outcome identifies the phase that led to recovery. A `broker` or
+`status` entry reports `active` or `confirmed`. Logs omit the desktop name, URLs,
+credentials and raw exception text.
 The historical timeouts did not identify the failing operation. Only a controlled
 VPS run and the owner's attendance record can establish the live result.
 
@@ -582,6 +591,9 @@ The scripted checks in `tests/unit/infrastructure/test_horizon_playwright.py`
 use a controlled clock and Playwright page doubles. They exercise timeout caps,
 redaction, late evidence, repeated session loss, a stalled login, a slow route
 transition, a screenshot timeout and loss of the page before the public status read.
+The tests close a page or return to the login route while reading either menu
+and during the polling pause. They count desktop openings and Windows key presses,
+bound the second login by the remaining time and exercise refusal and repeated loss.
 Privacy controls reject a recovery page whose tile never renders or whose login form
 persists, and withhold screenshots if the credential check itself fails.
 Browser integrations exercise a desktop route that never changes, an explicit

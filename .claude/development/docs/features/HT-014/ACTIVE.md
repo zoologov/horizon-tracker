@@ -1,13 +1,13 @@
 # ACTIVE: HT-014 — Confirm sign-out and deliver run reports
 
 > **Last updated:** 2026-12-15
-> **Phase:** Review
+> **Phase:** Development
 
 ---
 
 ## Current Bead
 
-**Bead:** ht-e4v — independent review
+**Bead:** ht-5d3 — verify the review corrections
 **Goal:** Recover a fresh sign-out verdict and retry safe report deliveries.
 **Done when:** The approved scenarios pass together, review and documentation are complete, and the owner has verified a separately authorised live run.
 
@@ -27,8 +27,12 @@
 | ht-zxj | Done | Corrected stale-form recovery, screenshot privacy and late polling. All previously failing browser checks passed on the second combined Linux run. |
 | ht-2en | Done | Bounded Telegram recovery passed the independent adapter checks. The application-level result and public port are unchanged. |
 | ht-ys9 | Done | Verified both adapters, including separate recovery, failure and skip outcomes. Three independent CLI regressions passed after failing against the old notifier. Linux and Darwin evidence is recorded in Beads. |
-| ht-e4v | ready | Independent review follows verification. |
-| ht-rgr | blocked | Documentation follows review. |
+| ht-e4v | Done | Review found two major issues and activated the correction loop. |
+| ht-6dq | Done | Covered page and session loss during menu reads and the poll pause. |
+| ht-bik | Done | Reject repeated and conflicting fields before classifying delivery. |
+| ht-5d3 | In progress | The 104-case comparison found 18 failures before the corrections and none afterward. |
+| ht-e30 | blocked | Re-review follows independent testing. |
+| ht-rgr | blocked | Documentation requires the second review verdict. |
 
 ## Notes
 

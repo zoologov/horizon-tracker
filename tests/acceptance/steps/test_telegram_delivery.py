@@ -25,6 +25,7 @@ class ScriptedApi(RecordingBotApi):
     failures: list[type[httpx.TransportError]] = field(default_factory=list)
     attempts: list[tuple[str, float]] = field(default_factory=list)
     elapsed: float = 0
+    reply: bytes | None = None
 
     def monotonic(self) -> float:
         return self.elapsed
@@ -39,7 +40,8 @@ class ScriptedApi(RecordingBotApi):
             if failure is httpx.ReadTimeout:
                 super().__call__(request)  # Delivered before the reply was lost.
             raise failure("simulated delivery failure", request=request)
-        return super().__call__(request)
+        response = super().__call__(request)
+        return response if self.reply is None else httpx.Response(200, content=self.reply)
 
 
 @pytest.fixture
@@ -74,6 +76,11 @@ def outage(api: ScriptedApi) -> None:
 @given("Telegram accepts the photo but its reply is lost")
 def lost_response(api: ScriptedApi) -> None:
     api.failures = [httpx.ReadTimeout]
+
+
+@given("Telegram accepts the photo but reports both success and refusal")
+def conflicting_reply(api: ScriptedApi) -> None:
+    api.reply = b'{"ok":true,"ok":false}'
 
 
 @then("the service tries the photo again one second later")

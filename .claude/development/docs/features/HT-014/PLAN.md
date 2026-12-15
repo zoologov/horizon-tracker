@@ -19,13 +19,18 @@ graph TD
     B05[BEAD-05 Horizon] --> B07[BEAD-07 Verification]
     B06[BEAD-06 Telegram] --> B07
     B07 --> B08[BEAD-08 Independent review]
-    B08 --> B09[BEAD-09 Documentation]
+    B08 --> B10[BEAD-10 Horizon correction]
+    B08 --> B11[BEAD-11 Telegram correction]
+    B10 --> B12[BEAD-12 Verification]
+    B11 --> B12
+    B12 --> B13[BEAD-13 Re-review]
+    B13 --> B09[BEAD-09 Documentation]
     B09 --> G[Combined checks]
     G --> V[Owner-approved VPS validation]
     V --> PR[One pull request]
 ```
 
-**Critical path:** The longer of BEAD-05 and BEAD-06 → BEAD-07 → BEAD-08 → BEAD-09 →
+**Critical path:** The longer of BEAD-05 and BEAD-06 → BEAD-07 → BEAD-08 → BEAD-10 and BEAD-11 → BEAD-12 → BEAD-13 → BEAD-09 →
 combined checks → authorised VPS validation → PR. The two development beads have no
 dependency on each other. Confirm concurrency through `beadloom waves` before launch.
 
@@ -37,7 +42,11 @@ dependency on each other. Confirm concurrency through `beadloom waves` before la
 | BEAD-06 | ht-2en | Recover Telegram reports after connection failures | P1 | - |
 | BEAD-07 | ht-ys9 | Verify both adapters and their application contracts | P1 | 05, 06 |
 | BEAD-08 | ht-e4v | Independently review confirmation and delivery safety | P1 | 07 |
-| BEAD-09 | ht-rgr | Refresh specifications and operating guidance | P1 | 08 |
+| BEAD-09 | ht-rgr | Refresh specifications and operating guidance | P1 | 08, 13 |
+| BEAD-10 | ht-6dq | Recover page loss across all confirmation reads | P1 | 08 |
+| BEAD-11 | ht-bik | Reject ambiguous repeated delivery fields | P1 | 08 |
+| BEAD-12 | ht-5d3 | Verify the corrections together | P1 | 10, 11 |
+| BEAD-13 | ht-e30 | Independently review the corrections | P1 | 12 |
 
 ## Bead Details
 
@@ -117,7 +126,7 @@ including partial delivery and late dialogs. Keep product files read-only.
 ### BEAD-09: Refresh specifications and operating guidance
 
 **Priority:** P1
-**Depends on:** BEAD-08
+**Depends on:** BEAD-08, BEAD-13
 **Blocks:** Combined checks
 
 **What to do**
@@ -135,3 +144,62 @@ evidence needed for a controlled VPS check. Preserve deployment and rollback bou
 Run the combined checks and record a checkpoint. Use the merge slot for each landing.
 A separately authorised staged check must prove first-attempt confirmation and report
 receipt before a PR. No merge, tag or new release is part of this plan.
+
+## Review correction loop
+
+The 2026-12-15 review activated the correction loop in BEAD-08. The original four
+historical tasks remain closed. The two additional developer tasks run independently.
+
+### BEAD-10: Recover page loss during confirmation
+
+**Priority:** P1
+**Depends on:** BEAD-08
+**Blocks:** BEAD-12
+
+**What to do**
+
+Cover a lost context while reading the named item, during the immediate status read
+and while waiting for a subsequent poll. Preserve explicit refusals and time limits.
+
+**Done when**
+- [ ] Controlled loss tests permit at most one fresh login with no more Windows input.
+- [ ] A second loss or unrelated obstruction leaves the verdict unconfirmed.
+
+### BEAD-11: Reject ambiguous repeated delivery fields
+
+**Priority:** P1
+**Depends on:** BEAD-08
+**Blocks:** BEAD-12
+
+**What to do**
+
+Reject repeated delivery flags before ordinary JSON parsing can discard contradictory values.
+
+**Done when**
+- [ ] Both conflicting orders stop after one POST and yield an uncertain terminal outcome.
+
+### BEAD-12: Verify the corrections together
+
+**Priority:** P1
+**Depends on:** BEAD-10, BEAD-11
+**Blocks:** BEAD-13
+
+**What to do**
+
+Repeat the two regressions and the adjacent safety checks on the combined tree.
+
+**Done when**
+- [ ] Record independent reproduction, validation results and any test environment limits.
+
+### BEAD-13: Review the corrections
+
+**Priority:** P1
+**Depends on:** BEAD-12
+**Blocks:** BEAD-09
+
+**What to do**
+
+Review the combined changes again against the approved requirements and both findings.
+
+**Done when**
+- [ ] An independent OK verdict unblocks documentation.

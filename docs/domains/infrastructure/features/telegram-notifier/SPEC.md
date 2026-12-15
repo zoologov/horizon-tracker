@@ -30,6 +30,11 @@ smaller of 20 seconds and the remaining time as the HTTPX timeout. HTTPX applies
 limit to individual phases, so a request can finish after the deadline. No new request
 starts after expiry.
 
+Only an unambiguous JSON response can confirm delivery or refusal. Duplicate keys
+invalidate the entire response, even when both values agree. A response containing
+`ok=false` together with `result`, or `ok=true` together with `error_code`, is also
+uncertain. The notifier stops without retry or text fallback in all these cases.
+
 | Evidence | Outcome | Next action |
 |---|---|---|
 | HTTP 200 with JSON boolean `ok=true` | `delivered` | Stop. |
@@ -90,12 +95,13 @@ API with the same token and imports it from here instead of repeating it:
 
 `tests/unit/infrastructure/test_telegram.py` checks submission counts, timeout limits,
 payload reuse and privacy with `httpx.MockTransport` and a simulated monotonic clock.
-The three CLI scenarios in `tests/acceptance/features/telegram_delivery.feature` use a
+The four CLI scenarios in `tests/acceptance/features/telegram_delivery.feature` use a
 scripted Bot API that tracks submissions separately from messages received by the owner.
 
 - `A transient Telegram connection failure delivers one notification after retry`
 - `Exhausted photo and text delivery attempts leave the run result unchanged`
 - `An uncertain Telegram delivery is not submitted again`
+- `A conflicting Telegram reply does not trigger another message`
 
 The acceptance suite runs the real notifier over a recording Bot API
 (`tests/support/bot_api.py`), built by the CLI's own `build_notifier` from the settings

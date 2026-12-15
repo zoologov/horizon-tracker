@@ -33,9 +33,10 @@ attempts, with a one-second pause only after a failed connection (`ConnectError`
 `ConnectTimeout`). HTTPX phase timeouts are capped at 20 seconds and the time remaining.
 The budget limits new submissions. An in-flight request can finish later.
 
-The notifier accepts HTTP 200 with boolean `ok=true` as delivered. HTTP 200 or 4xx with
-boolean `ok=false` is an explicit refusal. Other replies, including malformed responses,
-redirects and 5xx, leave delivery uncertain. A write failure or a lost response also
+The notifier accepts HTTP 200 with boolean `ok=true` and no `error_code` as delivered.
+HTTP 200 or 4xx with boolean `ok=false` and no `result` is an explicit refusal.
+Both require valid JSON with unique fields. Duplicate keys, contradictory replies,
+redirects and 5xx leave delivery uncertain. A write failure or a lost response also
 stops delivery because the chat may already contain the report. The notifier records
 one outcome with attempt counts and a status or error class. Neither the report nor
 the URL, server description or exception text enters that record.

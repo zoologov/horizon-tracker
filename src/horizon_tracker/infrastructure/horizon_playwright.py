@@ -617,8 +617,7 @@ class PlaywrightHorizonClient:
             started = time.monotonic()
             deadline = started + self._timeouts.logoff_confirm_ms / 1000
             confirmation = _Confirmation(name, started, deadline)
-            while self._broker_session_state(confirmation, reload=True).has_session:
-                self._live_page().wait_for_timeout(_bounded(self._timeouts.poll_ms, deadline))
+            self._broker_session_state(confirmation, reload=True)
         self._confirmed = confirmation
         logger.info("Horizon desktop logged off")
         # The optional photo must leave time for the application's mandatory status read.
@@ -716,22 +715,26 @@ class PlaywrightHorizonClient:
         return SessionState.DISCONNECTED if offered else SessionState.NO_SESSION
 
     def _broker_session_state(self, check: _Confirmation, *, reload: bool) -> SessionState:
-        """Read only the named tile. An unreadable menu never triggers another login."""
+        """Poll until sign-out, or check the confirmed list once for desktop_status."""
         try:
             page = self._confirmation_page(check, reload=reload)
-            deadline = min(check.deadline, time.monotonic() + self._timeouts.action_ms / 1000)
-            check.phase = "dialog"
-            if self._dialog_in_the_way(page, deadline):
-                self._wait_for_client_dialog_hidden(page, deadline)
-            check.phase = "tile"
-            tile = self._named_tile(page, check.name)
-            check.phase = "menu"
-            item = self._open_fresh_tile_menu(tile, deadline)
-            check.phase = "logoff_item"
-            offered = item.get_attribute("hidden", timeout=_left(deadline)) is None
-            check.phase = "close_menu"
-            self._close_tile_menu(tile, deadline)
-            _left(check.deadline)
+            while True:
+                try:
+                    state = self._read_confirmation_menu(page, check)
+                    if not _session_lost(page):
+                        check.phase = "broker" if reload else "status"
+                        check.log("active" if state.has_session else "confirmed")
+                        if not reload or not state.has_session:
+                            return state
+                        check.phase = "poll"
+                        page.wait_for_timeout(_bounded(self._timeouts.poll_ms, check.deadline))
+                except (PlaywrightError, HorizonClientError):
+                    if not _session_lost(page):
+                        raise
+                if _session_lost(page):
+                    page = self._recover_list(check, "session_lost")
+                else:
+                    page = self._confirmation_page(check, reload=True)
         except (PlaywrightError, HorizonClientError) as error:
             check.log(
                 error.reason.value
@@ -739,8 +742,22 @@ class PlaywrightHorizonClient:
                 else type(error).__name__
             )
             raise
-        check.phase = "broker" if reload else "status"
-        check.log("active" if offered else "confirmed")
+
+    def _read_confirmation_menu(self, page: Page, check: _Confirmation) -> SessionState:
+        """Read only the named tile. An unreadable menu alone cannot justify a login."""
+        deadline = min(check.deadline, time.monotonic() + self._timeouts.action_ms / 1000)
+        check.phase = "dialog"
+        if self._dialog_in_the_way(page, deadline):
+            self._wait_for_client_dialog_hidden(page, deadline)
+        check.phase = "tile"
+        tile = self._named_tile(page, check.name)
+        check.phase = "menu"
+        item = self._open_fresh_tile_menu(tile, deadline)
+        check.phase = "logoff_item"
+        offered = item.get_attribute("hidden", timeout=_left(deadline)) is None
+        check.phase = "close_menu"
+        self._close_tile_menu(tile, deadline)
+        _left(check.deadline)
         return SessionState.DISCONNECTED if offered else SessionState.NO_SESSION
 
     def _confirmation_page(self, check: _Confirmation, *, reload: bool) -> Page:
@@ -760,9 +777,13 @@ class PlaywrightHorizonClient:
                 raise
             outcome = type(error).__name__
         else:
-            if check.recovered:
-                raise self._failure(Reason.LOGOFF_NOT_CONFIRMED)
             outcome = "session_lost"
+        return self._recover_list(check, outcome)
+
+    def _recover_list(self, check: _Confirmation, outcome: str) -> Page:
+        """Spend the one remaining login on a fresh list, never on a new desktop."""
+        if check.recovered:
+            raise self._failure(Reason.LOGOFF_NOT_CONFIRMED)
         _left(check.deadline)
         check.log(outcome)
         check.recovered = True
@@ -986,6 +1007,11 @@ class PlaywrightHorizonClient:
 def _log_screenshot_failure(error: BaseException) -> None:
     """Log a screenshot failure by the error's type, never by its message."""
     logger.warning("Horizon screenshot failed: %s", type(error).__name__)
+
+
+def _session_lost(page: Page) -> bool:
+    """Distinguish page or session loss from a blocked menu on a live page."""
+    return page.is_closed() or _route(page.url) == LOGIN_ROUTE
 
 
 def _left(deadline: float) -> int:

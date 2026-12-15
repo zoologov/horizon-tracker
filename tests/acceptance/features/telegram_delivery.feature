@@ -33,3 +33,12 @@ Feature: Deliver one run report when Telegram recovers
     And exactly one message reaches the owner
     And the service reports uncertain delivery
     And the command exits with 0
+
+  @bead:ht-bik
+  Scenario: A conflicting Telegram reply does not trigger another message
+    Given Telegram accepts the photo but reports both success and refusal
+    When the check-in runs at 07:30:00 on Wednesday 2026-10-21
+    Then the service submits only the original photo
+    And exactly one message reaches the owner
+    And the service reports uncertain delivery
+    And the command exits with 0
