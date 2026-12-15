@@ -20,7 +20,7 @@ import threading
 import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import partial
 from http.cookies import SimpleCookie
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -55,6 +55,9 @@ FAST = HorizonTimeouts(
     poll_ms=100,
     desktop_paint_ms=600,
 )
+# The two deliberate stalls must leave time to start a real second context and read
+# the menu twice under coverage. All negative and clock-driven checks keep FAST.
+STALL_RECOVERY_TIMEOUTS = replace(FAST, logoff_confirm_ms=6_000)
 FRESH_LIST_DIALOG_DELAY_MS = 50
 INITIAL_FULLSCREEN_DELAY_MS = 250
 # Later than the retired 100 ms observation window; the test holds the real overflow click
@@ -78,6 +81,10 @@ class PortalState:
     # told to log the desktop off: a broker that takes its time.
     logoff_lag_lists: int = 0
     logoff_pending: bool = False
+    keep_desktop_route: bool = False
+    reject_recovery_login: bool = False
+    stall_first_fresh_list: bool = False
+    omit_logoff_after_sign_out: bool = False
     # False: a login's web session serves one launch-items list, so a reload of the page
     # lands on the login form (the live portal's answer to a reload is not measured).
     login_survives_reload: bool = True
@@ -106,7 +113,10 @@ class PortalState:
     fullscreen_again_after_ms: int = 0
     # The initial offer can arrive after the desktop is already painted and open.
     initial_fullscreen_delay_ms: int = 0
+    offer_initial_fullscreen: bool = True
     # A non-permission initial dialog proves checkout never accepts another dialog's OK.
+    initial_dialog_title: str = "Fullscreen"
+    omit_message_id: bool = False
     initial_dialog_message: str = "Click OK to grant permission for full screen"
     # The Windows Run dialog is already drawn in the remote canvas before checkout.
     run_already_open: bool = False
@@ -155,6 +165,7 @@ class PortalHandler(SimpleHTTPRequestHandler):
                 200,
                 {
                     "draw_canvas": self.state.draw_canvas,
+                    "keep_desktop_route": self.state.keep_desktop_route,
                     "blast_path": self.state.blast_path,
                     "credential_cleanup": self.state.credential_cleanup,
                     "logoff_dialog": self.state.logoff_dialog,
@@ -171,6 +182,9 @@ class PortalHandler(SimpleHTTPRequestHandler):
                     ),
                     "fullscreen_again_after_ms": self.state.fullscreen_again_after_ms,
                     "initial_fullscreen_delay_ms": self.state.initial_fullscreen_delay_ms,
+                    "offer_initial_fullscreen": self.state.offer_initial_fullscreen,
+                    "initial_dialog_title": self.state.initial_dialog_title,
+                    "omit_message_id": self.state.omit_message_id,
                     "initial_dialog_message": self.state.initial_dialog_message,
                     "fullscreen_on_surface_click": self.state.fullscreen_on_surface_click,
                     "fullscreen_on_start_click": self.state.fullscreen_on_start_click,
@@ -240,7 +254,8 @@ class PortalHandler(SimpleHTTPRequestHandler):
         return morsel.value
 
     def _login(self, body: dict[str, object]) -> None:
-        if body.get("username") == USERNAME and body.get("password") == PASSWORD:
+        rejected = self.state.reject_recovery_login and bool(self.state.logins)
+        if not rejected and body.get("username") == USERNAME and body.get("password") == PASSWORD:
             self.state.record("login-accepted")
             token = str(len(self.state.logins) + 1)
             self.state.logins[token] = 0
@@ -255,6 +270,12 @@ class PortalHandler(SimpleHTTPRequestHandler):
             self._json(401, {})
             return
         self.state.logins[token] += 1
+        if self.state.stall_first_fresh_list and self.state.logins[token] > 1:
+            self.state.stall_first_fresh_list = False
+            self.state.record("fresh-list-stalled")
+            self.state.released.wait(UNANSWERED_HOLD_S)
+            self.close_connection = True
+            return
         if self.state.logoff_pending:
             if self.state.logoff_lag_lists > 0:
                 self.state.logoff_lag_lists -= 1
@@ -264,7 +285,13 @@ class PortalHandler(SimpleHTTPRequestHandler):
         self._json(
             200,
             [
-                {"id": DESKTOP_ID, "name": DESKTOP, "session": self.state.session},
+                {
+                    "id": DESKTOP_ID,
+                    "name": DESKTOP,
+                    "session": self.state.session,
+                    "omitLogoff": self.state.omit_logoff_after_sign_out
+                    and "windows-sign-out" in self.state.events,
+                },
                 {"id": OTHER_DESKTOP_ID, "name": "Test desktop", "session": "none"},
                 {"id": QUOTED_DESKTOP_ID, "name": QUOTED_DESKTOP, "session": "none"},
             ],
@@ -396,7 +423,7 @@ def offer_fullscreen(page: Page, state: PortalState, event: str) -> None:
     """Raise the fixture's desktop Fullscreen dialog at an asynchronous test boundary."""
     page.evaluate(
         """() => {
-            document.querySelector('#dialogMessage').textContent = 'Enter full screen mode?';
+            document.querySelector('#dialog .modal-body').textContent = 'Enter full screen mode?';
             document.querySelector('#dialog').hidden = false;
         }"""
     )

@@ -26,10 +26,18 @@ the neighbouring service on the host.
 Declared from both ends in `landscape.yml`. The portal's map shows it as a dependency
 with a presence verdict. The surface is the text the owner reads.
 
-- **One message per run.** A photo with the text as its caption when the run carries a
-  screenshot, otherwise the text alone (see the `telegram-bot-api` SPEC). A day skipped
-  for itself (a non-working day, an absence) is reported once, by the morning check-in;
-  the evening check-out of that day sends nothing (HT-012, the owner's ruling).
+- **One report per run.** The notifier tries a photo with the report as its caption
+  when a screenshot is available. Otherwise it tries text. On a non-working day or
+  during an absence, only the morning run prepares a notification.
+- **Delivery.** A failed connection permits one retry of the same method. An unreadable
+  photo, an explicit photo refusal or two failed photo connections allow the same report
+  as text if time remains. A lost reply can mean the message already arrived. In that
+  case the [notifier](../../infrastructure/features/telegram-notifier/SPEC.md) stops
+  without a second submission. There is no queue for later delivery.
+- **Missing report.** Check the [run log](../../../guides/deployment.md) for the outcome
+  and the separate Telegram result. The run keeps its result even if the chat receives
+  nothing. Repeating a check-in or check-out to request a message risks another desktop
+  action.
 - **The text.** Rendered by the domain's `render(report, language)` in the language
   `HT_LANGUAGE` names (`en` by default, `ru`), every word from the message catalogue.
   Three lines, and a fourth when the run did not succeed. A skip for the day itself (a
@@ -42,8 +50,9 @@ with a presence verdict. The surface is the text the owner reads.
 | calendar | `Production calendar: isdayoff.ru`, `Production calendar: unavailable, the Mon–Fri rule decided` or `Production calendar: not asked, manual run --force` |
 | reason | `Reason: <reason>`, from the closed vocabulary of `Reason` (a non-working day, a missed window, a rejected login, a desktop not found, and the others); an absence adds its days, `Reason: vacation (03.11–14.11)` |
 
-- **What it never carries.** No free text: no exception message, no URL, no account name,
-  no password, no token. The screenshot is an attachment and its path is never named.
+- **Privacy.** The rendered text contains no exception message, URL, account name,
+  password, token or screenshot path. A screenshot can show private desktop contents.
+  Keep it in the owner's chat and out of public diagnostics.
 
 #### `command:bot-text` — owner-chat → bot-commands
 

@@ -85,7 +85,11 @@
   var fullscreenOnStartClick = false;
   var fullscreenOnFreshList = false;
   var fullscreenOnFreshListDelayMs = 0;
+  var keepDesktopRoute = false;
   var initialFullscreenDelayMs = 0;
+  var showInitialFullscreen = true;
+  var initialDialogTitle = "Fullscreen";
+  var omitMessageId = false;
   var initialDialogMessage = "Click OK to grant permission for full screen";
   var freshListFullscreenVisible = false;
   var wmksCount = 0;
@@ -181,7 +185,7 @@
       return response.json();
     }).then(function (items) {
       launchItemsModel = items.map(function (item) {
-        return { id: item.id, name: item.name, logoffEnabled: item.session !== "none" };
+        return { id: item.id, name: item.name, omitLogoff: item.omitLogoff, logoffEnabled: item.session !== "none" };
       });
       return launchItemsModel;
     });
@@ -256,10 +260,12 @@
     function nothing() {}
 
     entries.appendChild(menuEntry("menu-item-launch-btn", "Connect", true, function () { launch(id); }));
-    entries.appendChild(menuEntry("menu-item-logoff-btn", "Log Off", item.logoffEnabled, function () {
-      loggingOff = item;
-      byId("logoffDialog").hidden = !logoffDialog;
-    }));
+    if (!item.omitLogoff) {
+      entries.appendChild(menuEntry("menu-item-logoff-btn", "Log Off", item.logoffEnabled, function () {
+        loggingOff = item;
+        byId("logoffDialog").hidden = !logoffDialog;
+      }));
+    }
     entries.appendChild(menuEntry("menu-item-reset-btn", "Reset", false, nothing));
     entries.appendChild(menuEntry("menu-item-restart-btn", "Restart", false, nothing));
     entries.appendChild(menuEntry("menu-item-close-btn", "Close", false, nothing));
@@ -331,7 +337,7 @@
     var canvas = element("canvas", { id: "mainCanvas", tabindex: "1" });
     canvas.addEventListener("focus", function () {
       if (!fullscreenOnSurfaceClick) { return; }
-      byId("dialogMessage").textContent = "Enter full screen mode?";
+      byId("dialog").querySelector(".modal-body").textContent = "Enter full screen mode?";
       byId("dialog").hidden = false;
       record("fullscreen-offered-focus");
       fullscreenOnSurfaceClick = false;
@@ -419,7 +425,7 @@
       if (event.key === "Enter") {
         event.preventDefault();
         if (windowsCommand === "shutdown /l") {
-          location.hash = "#/launchitems";
+          if (!keepDesktopRoute) { location.hash = "#/launchitems"; }
           if (window.blast) { window.blast.close(); }
           post("/fixture/event", {
             name: "windows-sign-out",
@@ -461,7 +467,7 @@
     // A delayed initial offer models the live painted desktop arriving before that dialog.
     function draw() {
       behaviour().then(function (portal) {
-        var awaitingInitialOffer = !answered && initialFullscreenDelayMs === 0;
+        var awaitingInitialOffer = showInitialFullscreen && !answered && initialFullscreenDelayMs === 0;
         if (!portal.draw_canvas || awaitingInitialOffer || wmks === null) { return; }
         if (wmks.style.display === "block") { return; }
         var canvas = wmks.querySelector("canvas");
@@ -494,7 +500,7 @@
     function offerFullscreen(sticks) {
       mode = "fullscreen";
       sticky = sticks === true;
-      byId("dialogMessage").textContent = "Enter full screen mode?";
+      byId("dialog").querySelector(".modal-body").textContent = "Enter full screen mode?";
       dialog.hidden = false;
       if (sticky) { record("fullscreen-offered-sticky"); } else { record("fullscreen-offered-again"); }
     }
@@ -513,14 +519,19 @@
     });
 
     function offerInitialFullscreen() {
-      byId("dialogMessage").textContent = initialDialogMessage;
+      dialog.querySelector(".modal-title").textContent = initialDialogTitle;
+      var message = dialog.querySelector(".modal-body");
+      message.textContent = initialDialogMessage;
+      if (omitMessageId) { message.removeAttribute("id"); }
       dialog.hidden = false;
       record("fullscreen-offered-initial");
     }
-    if (initialFullscreenDelayMs > 0) {
-      setTimeout(offerInitialFullscreen, initialFullscreenDelayMs);
-    } else {
-      offerInitialFullscreen();
+    if (showInitialFullscreen) {
+      if (initialFullscreenDelayMs > 0) {
+        setTimeout(offerInitialFullscreen, initialFullscreenDelayMs);
+      } else {
+        offerInitialFullscreen();
+      }
     }
     byId("cancelDialogBtn").addEventListener("click", function () {
       if (sticky) { record("fullscreen-cancel-ignored"); return; }
@@ -536,7 +547,7 @@
     byId("sidebar-toggler").addEventListener("click", function () { byId("sidebar").hidden = !byId("sidebar").hidden; });
     byId("sidebar-logout-button").addEventListener("click", function () {
       mode = "logoff";
-      byId("dialogMessage").textContent = "Log Off Desktop";
+      byId("dialog").querySelector(".modal-body").textContent = "Log Off Desktop";
       dialog.hidden = false;
     });
   }
@@ -562,7 +573,11 @@
     fullscreenOnStartClick = portal.fullscreen_on_start_click;
     fullscreenOnFreshList = portal.fullscreen_on_fresh_list;
     fullscreenOnFreshListDelayMs = portal.fullscreen_on_fresh_list_delay_ms || 0;
+    keepDesktopRoute = portal.keep_desktop_route;
     initialFullscreenDelayMs = portal.initial_fullscreen_delay_ms || 0;
+    showInitialFullscreen = portal.offer_initial_fullscreen;
+    initialDialogTitle = portal.initial_dialog_title;
+    omitMessageId = portal.omit_message_id;
     initialDialogMessage = portal.initial_dialog_message;
     // Configuration must precede the first route's asynchronous launch-items read. On a
     // reload, rendering first lets that read win and silently drops the requested dialog.

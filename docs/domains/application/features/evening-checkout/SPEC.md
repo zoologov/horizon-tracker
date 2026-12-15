@@ -28,29 +28,28 @@ and decides each attempt (see the [windowed run](../windowed-run/SPEC.md)). One 
    screenshot of the launch list without the session or `None`, and reads the state
    again.
 
-The result:
+The [Playwright adapter](../../../infrastructure/features/horizon-playwright-client/SPEC.md)
+shares a single confirmation deadline and at most one recovery login across `log_off`
+and the immediate `desktop_status` check. Recovery reads the broker without opening the
+desktop again. A later application attempt starts a new login and can repeat the Windows
+action if the broker still shows a session.
 
-- `checkout_succeeded(before, after)` holds → `SUCCEEDED`, the report carrying the
-  path `log_off` answered with as `screenshot`, so the notifier sends the launch list
-  as a photo with the text as its caption; with `None` it goes out as text;
-- the run first saw no session → `SKIPPED` with `Reason.ALREADY_LOGGED_OFF`. A skip
-  ends the run: there is nothing to log off and nothing to retry;
-- otherwise → `FAILED` with `Reason.LOGOFF_NOT_CONFIRMED` and no screenshot, retried
-  while the window allows.
+The first observed state determines how the run interprets a later empty session.
 
-The state the run first saw is kept across its attempts. A log off can take effect on
-the broker while its attempt still fails, in two ways:
+- **Success.** If `checkout_succeeded(before, after)` holds, the report is `SUCCEEDED`.
+  It carries the screenshot path from `log_off`, if any. The notifier tries the photo
+  with the report as its caption, or text when the screenshot is unavailable.
+- **Skip.** If the first read found no session, the run ends as `SKIPPED` with
+  `Reason.ALREADY_LOGGED_OFF`. There is nothing to log off or retry.
+- **Failure.** An active session after `log_off` yields `FAILED` with
+  `Reason.LOGOFF_NOT_CONFIRMED` and no screenshot. The run loop retries a failure
+  while the window and attempt limit allow.
 
-- `log_off` raises `HorizonClientError` with `Reason.LOGOFF_NOT_CONFIRMED` and its
-  failure screenshot, although the session ended;
-- `log_off` answers with its success screenshot, but the state read after it raises
-  `HorizonClientError`.
-
-Either way the run loop turns the error into a failed attempt with the error's reason
-and screenshot. The retry finds no session and, because the run first saw one, counts
-the run as the check-out it was, not as "already logged off". That retry calls no
-`log_off`, so its success goes out as text: neither the lost attempt's success
-screenshot nor its failure screenshot is carried across attempts.
+Windows can end the session even when `log_off` or the subsequent status check raises
+`HorizonClientError`. The attempt fails with the error's reason and optional screenshot.
+If the next attempt finds no session, the first observation of a session still counts.
+The retry succeeds without calling `log_off`. Its report uses text because no screenshot
+carries over from an earlier attempt.
 
 `steps()` lists the four steps as `Message`s (keys `plan.step.login` and
 `plan.step.checkout.*`); `horizon checkout --dry-run` prints them in the configured
@@ -92,6 +91,13 @@ Scenarios (`tests/acceptance/features/screenshot_preview.feature`):
 - `A successful check-out sends a screenshot of the launch list without a session`
 - `A check-out confirmed only on its retry reports success as text`, with one example
   for each way a confirmation is lost
+
+Two scenarios in `tests/acceptance/features/windows_sign_out.feature` use the local
+HTML Access fixture and allow exactly one application attempt. This isolates recovery
+inside the adapter from a later run-loop retry.
+
+- `A fresh login confirms Windows sign-out within the first check-out attempt after a list timeout`
+- `An inconclusive broker read never confirms sign-out`
 
 The drawn-moment scenarios in `randomised_moments.feature` run the check-out as well.
 

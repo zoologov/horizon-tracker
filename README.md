@@ -28,8 +28,10 @@ under systemd timers.
 - **Morning check-in.** The service opens the configured desktop through Horizon HTML
   Access and holds it until Windows has logged on, so the logon is recorded on the
   virtual machine, then disconnects quietly: the Windows session keeps running.
-- **Evening check-out.** It reconnects to the portal and logs the Windows session off
-  from the desktop's menu, then confirms the session ended.
+- **Evening check-out.** The service signs out from inside Windows and checks the
+  named desktop in a fresh broker list. If the list stalls, the service can log in
+  once more within that attempt to confirm the result without repeating the Windows
+  action.
 - **Working days only.** Each run asks a production calendar (isdayoff.ru) whether
   today is a working day; when the calendar does not answer, Monday to Friday decides.
 - **Absences through the bot.** The owner enters a vacation, a sick leave or a day off by
@@ -47,11 +49,12 @@ under systemd timers.
   minutes), clipped into `HT_CHECKOUT_RANGE`. The draw is deterministic for a date and
   a seed, so the morning and the evening run agree without sharing state. A timer fires
   at the start of each range and the run waits for its own moment.
-- **Notifications.** Every run sends one report through a Telegram bot: what happened,
-  when, which calendar rule decided and why, with a screenshot of the step when there is
-  one. A skipped day (a weekend, a holiday or an absence) is one notice from the morning
-  run, with no time line, and the evening run of that day sends nothing. No report can
-  carry a credential.
+- **Notifications.** The service tries to send one report per run with the outcome,
+  time, calendar decision, reason and an optional screenshot. Only the morning run
+  reports a skipped day, such as a holiday or absence, and omits the time line.
+  A connection failure before sending permits one retry per method. If Telegram may
+  already have accepted the report, the service stops to avoid a duplicate. Check
+  the run log if a report is missing.
 - **Language.** `HT_LANGUAGE` picks the language of the notification, the bot's replies,
   `horizon probe`, a dry run and a configuration error: `en` (the default) or `ru`. Logs stay English.
 

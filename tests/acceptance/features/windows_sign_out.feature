@@ -58,3 +58,33 @@ Feature: Windows sign-out through Horizon HTML Access
     And Windows received Enter exactly once
     And no kill-session command reached the broker
     And the desktop has no session on the fixture broker
+
+  @bead:ht-zxj
+  Scenario: A fresh login confirms Windows sign-out within the first check-out attempt after a list timeout
+    Given the fixture portal's desktop has a disconnected session
+    And the broker stalls the first fresh list after Windows sign-out
+    When the evening service has one check-out attempt for "DEV desktop"
+    Then the check-out succeeds after one recovery login
+    And Windows received Enter exactly once
+    And no kill-session command reached the broker
+    And the desktop has no session on the fixture broker
+
+  @bead:ht-zxj
+  Scenario: An inconclusive broker read never confirms sign-out
+    Given the fixture portal's desktop has a disconnected session
+    And the named desktop lacks a logoff item after Windows sign-out
+    When the evening service has one check-out attempt for "DEV desktop"
+    Then the check-out fails without broker confirmation
+    And Windows received Enter exactly once
+    And no kill-session command reached the broker
+
+  @bead:ht-6ey
+  Scenario: Checkout recognises the initial Fullscreen permission without a message ID
+    Given the fixture portal's desktop has a disconnected session
+    And the fixture delays its initial Fullscreen permission
+    And the Fullscreen sentence ends in a period and has no message ID
+    When the Playwright client logs off "DEV desktop"
+    Then the initial Fullscreen permission was granted once before Start and Run input
+    And Windows received Enter exactly once
+    And no kill-session command reached the broker
+    And the desktop has no session on the fixture broker

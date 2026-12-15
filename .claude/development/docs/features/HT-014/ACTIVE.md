@@ -1,52 +1,89 @@
-# ACTIVE: HT-014 — Sign out of Windows during evening check-out
+# ACTIVE: HT-014 — Confirm sign-out and deliver run reports
 
-> **Last updated:** 2026-11-26
-> **Phase:** Development complete; coordinated verification next
+> **Last updated:** 2026-12-15
+> **Phase:** Review
 
 ---
 
 ## Current Bead
 
-**Bead:** ht-51k — Verify the corrected checkout candidate in production
-**Goal:** Exercise the checkout-only Fullscreen grant on the VPS and check first-attempt confirmation and attendance.
-**Done when:** A first check-out attempt with an existing session confirms `NO_SESSION` and the attendance record observes Windows sign-out.
+**Bead:** ht-51k — staged checkout verified, awaiting handover
+**Goal:** Recover a fresh sign-out verdict and retry safe report deliveries.
+**Done when:** The approved scenarios pass together, review and documentation are complete, and the owner has verified a separately authorised live run.
 
 ## Progress
 
-- [x] Explore derived the axes; scope was limited to `horizon-playwright-client`
-- [x] BRIEF approved by the owner
-- [x] Parent bug and dev → test → review → tech-writer DAG created
-- [x] Development implementation and targeted tests
-- [x] Test verification and full-suite comparison with the baseline
-- [x] Read-only review
-- [x] Documentation refresh and Beadloom validation
-- [x] PR #16 merged; required CI and post-merge CI green
-- [x] Releases v1.1.1–v1.1.4 deployed; staged diagnostics isolated keyboard-focus and readiness failures
-- [x] Live diagnostic proved Start right-click → Run → `shutdown /l` → Enter ends Windows
-- [x] Production Win+X path, fixture/acceptance coverage, independent review and docs complete
-- [x] v1.1.5 production check-in succeeded; checkout exposed an already-open Run state with no typing
-- [x] Guarded existing-Run detection and no-reopen fixture/acceptance coverage implemented
-- [x] Full validation, documentation refresh and landing without a version bump or live access
-- [x] v1.1.6 Run geometry and fresh-list Fullscreen failures reproduced and corrected locally
-- [x] Post-Run wait, pre-Enter screenshot and final-focus Fullscreen gaps reproduced RED and guarded GREEN locally
-- [x] PR #24 Linux fresh-list fixture race reproduced deterministically and corrected without a production guard change
-- [x] Merged candidate 5a81342's delayed fresh-list Fullscreen race reproduced RED and corrected GREEN locally
-- [x] Merged candidate 6b041fd's beyond-100 ms actual-click interception reproduced RED and recovered GREEN locally
-- [x] Merged candidate cd694c65's delayed initial Fullscreen grant controls reproduced RED and passed locally
-- [x] Repeated Fullscreen controls, full-tree and clean-room validation for the checkout-only grant
-- [ ] Release v1.1.6 through the tag workflow
-- [ ] Production check-in → check-out and attendance-record verification after deployment
+- [x] Scope, PRD, RFC, CONTEXT and PLAN approved on 2026-12-15.
+- [x] Five new tasks attached to the existing parent. The old four tasks stay closed.
+- [x] Both implementations passed their focused controls and the combined local Gate.
+- [x] Full suite at d158cf1 in isolated Docker on Ubuntu 24.04 and 22.04 (Linux arm64). Both runs passed 2,157 tests with eleven skips and 98.52% coverage. The eleven missing tool checks passed on macOS. The two systemd cases skipped in the supplemental macOS run passed on Linux.
+- [x] Independent verification, correction of both major findings, re-review and documentation.
+- [x] Isolated Linux tests used a local fixture with external networking disabled. All four timing controls passed in three final targeted rounds.
+- [x] Checked the scheduled outcome before staging d158cf1. The scheduled run skipped an absent session. Its notification failed.
+- [x] Corrected the Fullscreen permission check after the failed live run. Independent testing covered hidden controls, interrupted input, post-dispatch loss and ambiguous prompts.
+- [x] Final independent review returned OK after two correction loops. Documentation reflects fixture evidence only.
+- [x] Staged b056212 outside the production checkout with owner approval. Verified the existing session ended within one application attempt. The owner received the fallback text.
+- [ ] Verify the external attendance record separately and obtain the publication decision. No release.
 
 ## Results
 
 | Bead | Status | Details |
 |------|--------|---------|
-| ht-oe6 | Done | cd694c65 showed Fullscreen after the final guards and a fresh-list confirmation timeout. Delayed initial-offer integration and acceptance controls were RED with Cancel and no grant before Windows input. Checkout now grants only normalized exact permission text once through one visible OK plus Cancel, waits for both buttons to hide and restores painted focus before Start/Run or keys; a painted desktop arriving first waits on visible OK within action_ms, not an added delay. Different and later dialogs, delayed morning capture, menu-click interception, one Enter, canLogoff and screenshots remain Cancel-only/unchanged. Four controls passed 20/20 tree and 10/10 clean room. Full tree and room each passed 2051 tests, 5 skipped, 3 macOS baselines deselected; Ruff, format, mypy 3.12/3.13 targets and Beadloom Gate green. No public API, live access, version, release, push or merge. |
-| ht-0tu | Done | Independently restored the cd694c65 adapter in rebuilt room-ht-0tu: delayed integration and acceptance controls were RED (2 failed, 2 passed, 86 deselected), recording Cancel and zero OK before Windows input; wrong-text and delayed-morning controls stayed GREEN. Corrected four controls passed 20/20 tree and 10/10 room repetitions. Targeted: 87 passed, 3 macOS baselines deselected in 253.12 s; 92.60% adapter branch coverage. Full room: 2051 passed, 5 skipped, 3 deselected in 337.07 s; 98.22% total branch coverage. Source audit confirmed exact normalized text, one visible OK/Cancel, both-button hidden wait and focus before input, with later/mismatched/morning dialogs Cancel-only. Menu recovery, canLogoff, one Enter, safe screenshots and all 9 public signatures are unchanged. Tree/room Ruff, format and mypy plus tree Beadloom checks are green. No tests were added; no repository production/version edit, live access, push, merge or other bead closure. Darwin only; the room covers 11 named carries, not combined-tree interactions. |
-| ht-pea | Done | Final independent re-review OK |
-| ht-ga0 | Done | Adapter Testing now lists all seven fixture-backed acceptance scenarios: two check-in and five Windows sign-out, including `Checkout grants a delayed initial Fullscreen permission once before Windows input`. The adapter, infrastructure and portal prose already record the checkout-only exact initial Fullscreen OK grant once, while mismatched, later and morning dialogs remain Cancel-only; the related docs carry no stale scenario totals. Assigned pairs ok, stale 0; reindex/lint/doctor/Gate/diff checks passed |
+| ht-zxj | Done | Corrected stale-form recovery, screenshot privacy and late polling. All previously failing browser checks passed on the second combined Linux run. |
+| ht-2en | Done | Bounded Telegram recovery passed the independent adapter checks. The application-level result and public port are unchanged. |
+| ht-ys9 | Done | Verified both adapters, including separate recovery, failure and skip outcomes. Three independent CLI regressions passed after failing against the old notifier. Linux and Darwin evidence is recorded in Beads. |
+| ht-e4v | Done | Review found two major issues and activated the correction loop. |
+| ht-6dq | Done | Covered page and session loss during menu reads and the poll pause. |
+| ht-bik | Done | Reject repeated and conflicting fields before classifying delivery. |
+| ht-5d3 | Done | Verified both review findings with controlled regressions and preserved the two independent probes. |
+| ht-e30 | Done | Independent re-review returned OK. Both major findings were resolved. |
+| ht-rgr | Done | Checked 20 relative links, all eight approved scenario names and 21 adapter scenario references. Updated the operating guide and six specifications. |
+| ht-6ey | Done | Exact title, sentence, button ownership, visibility, click safety and CSS-only spacing covered. 2,180 tests passed on Linux with eleven tool skips. |
+| ht-dr9 | Done | Added six independent controls and confirmed the final isolated source digest. |
+| ht-dua | Done | Two major findings and one minor finding routed to correction, verification and re-review. |
+| ht-5u2 | Done | Updated the four operational and adapter documents. Rechecked tests and sync. |
+| ht-3hw | Done | Fail closed on interrupted input, require visible controls to disappear and ignore decorative SVG. |
+| ht-7xb | Done | Seven independent browser probes passed. All 11 missing Docker tool checks passed on macOS. |
+| ht-fpl | Done | Original two findings fixed. The last post-dispatch guard lookup exposed a new major issue. |
+| ht-x4o | Done | Eight deterministic tests cover dismissal, loss and the negative controls. |
+| ht-dik | Done | Post-dispatch controls and network-isolated Linux run passed. |
+| ht-6rq | Done | Independent verdict OK for the complete correction range. |
 
 ## Notes
+
+### Staged b056212 checkout on 2026-12-15
+
+The published v1.1.6 installation remained unchanged. The owner authorised checkout
+of an existing session only. No check-in ran. The client opened the desktop once and
+granted Fullscreen. The route read timed out at 20,044 ms. A single recovery login
+read fresh broker evidence at 30,500 ms. The follow-up status read agreed at
+30,923 ms. The process exited successfully with zero failed checkout attempts.
+The initial desktop log did not identify a Blast WebSocket by the expected path.
+Both photo requests failed while connecting. Telegram accepted the first text
+submission and the owner confirmed receipt. The temporary source was removed and
+both original timers were verified active.
+
+### Earlier staged d158cf1 trial
+
+One owner-authorised trial of d158cf1 ran outside the scheduled installation. The desktop
+opened, the check-in succeeded and its photo was delivered on the first send. Each checkout
+attempt timed out before any confirmation marker. The owner confirmed the Fullscreen
+permission was visible on the final image. Telegram delivered that photo on its second
+connection attempt. The temporary source was removed and production remains on v1.1.6.
+A new cycle requires separate permission. Confirm the Windows record externally, require a fresh
+broker verdict within the first application attempt and check report receipt. Do not
+infer delivery from a successful Horizon exit code. Live validation and publication
+require separate owner decisions.
+
+
+The earlier v1.1.6 check and the November experiment both required a later login to
+establish that the desktop had no session. The owner confirmed the latest Windows records.
+Both sends for the morning report encountered connection errors. The evening report arrived.
+No direct production operation is authorised by this work item.
+
+History for the earlier four children remains in BRIEF.md, Git and the tracker.
+
+### Earlier work
 
 The baseline suite was run before any code change on 2026-11-22: 2024 passed, 4 failed, 5 skipped. Three failures are
 macOS child-process assertions in `test_entering_the_client_starts_nothing_until_a_step_needs_the_browser`; the fourth

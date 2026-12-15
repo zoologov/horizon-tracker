@@ -48,6 +48,7 @@ from tests.support.htmlaccess_portal import (
     INITIAL_FULLSCREEN_DELAY_MS,
     PASSWORD,
     QUOTED_DESKTOP,
+    STALL_RECOVERY_TIMEOUTS,
     USERNAME,
     Portal,
     RecordingArtifacts,
@@ -311,6 +312,29 @@ def test_reading_the_state_waits_for_the_tile_menu_to_close(
     assert states == [SessionState.DISCONNECTED] * 3
 
 
+def test_status_reopens_a_tile_menu_left_visible_by_an_interrupted_read(
+    client: PlaywrightHorizonClient, portal: Portal
+) -> None:
+    portal.state.session = "disconnected"
+    client.login()
+    assert client.desktop_status(DESKTOP).state is SessionState.DISCONNECTED
+
+    # Leave the previous menu visible, as if its close timed out. Its stale DOM
+    # contradicts the active session in the list that builds each new menu.
+    tile = client._tile(DESKTOP)
+    tile.locator(horizon_playwright.TILE_MENU_BUTTON).click()
+    menu = tile.locator(horizon_playwright.TILE_MENU)
+    menu.wait_for(state="visible")
+    menu.locator(horizon_playwright.LOGOFF_MENU_ITEM).evaluate("item => item.hidden = true")
+
+    assert client.desktop_status(DESKTOP).state is SessionState.DISCONNECTED
+
+    assert not menu.is_visible()
+    assert portal.state.events.count("login-accepted") == 1
+    assert "kill-session" not in portal.state.events
+    assert "blast-open" not in portal.state.events
+
+
 @pytest.mark.parametrize("step", ["desktop_status", "open_desktop", "log_off"])
 def test_an_unknown_desktop_is_not_found(
     client: PlaywrightHorizonClient, portal: Portal, step: str
@@ -501,6 +525,314 @@ def test_log_off_grants_a_delayed_initial_fullscreen_permission_once(
     )
     assert input_barriers == [(True, True, True), (True, True, True)]
     assert client.desktop_status(DESKTOP).state is SessionState.NO_SESSION
+
+
+@pytest.mark.parametrize("period", ["", "."])
+def test_initial_fullscreen_without_message_id(
+    make_client: Callable[..., PlaywrightHorizonClient], portal: Portal, period: str
+) -> None:
+    portal.state.session = "disconnected"
+    portal.state.paint_desktop = "rgb(0, 120, 215)"
+    portal.state.run_already_open = True
+    portal.state.omit_message_id = True
+    portal.state.initial_dialog_message = f"Click OK to grant permission for full screen{period}"
+    client = make_client(run_kind=RunKind.CHECKOUT)
+    client.login()
+
+    client.log_off(DESKTOP)
+
+    events = portal.state.events
+    assert events.count("fullscreen-accepted") == 1
+    assert events.count("windows-input:Existing Run|shutdown /l|Enter") == 1
+    assert events.index("fullscreen-accepted") < events.index("windows-sign-out")
+    assert "kill-session" not in events
+    assert client.desktop_status(DESKTOP).state is SessionState.NO_SESSION
+
+
+@pytest.mark.parametrize("title", ["", "Log Off Desktop"])
+def test_initial_permission_without_the_fullscreen_title_is_cancelled(
+    make_client: Callable[..., PlaywrightHorizonClient], portal: Portal, title: str
+) -> None:
+    portal.state.session = "disconnected"
+    portal.state.paint_desktop = "rgb(0, 120, 215)"
+    portal.state.run_already_open = True
+    portal.state.initial_dialog_title = title
+    client = make_client(run_kind=RunKind.CHECKOUT)
+    client.login()
+
+    client.log_off(DESKTOP)
+
+    assert "fullscreen-accepted" not in portal.state.events
+    assert "fullscreen-cancelled" in portal.state.events
+    assert portal.state.events.count("windows-sign-out") == 1
+
+
+@pytest.mark.parametrize("change", ["absent", "vanished", "replaced"])
+def test_checkout_observes_the_current_initial_offer_at_grant_time(
+    make_client: Callable[..., PlaywrightHorizonClient],
+    portal: Portal,
+    monkeypatch: pytest.MonkeyPatch,
+    change: str,
+) -> None:
+    portal.state.session = "disconnected"
+    portal.state.paint_desktop = "rgb(0, 120, 215)"
+    portal.state.run_already_open = True
+    portal.state.initial_fullscreen_delay_ms = INITIAL_FULLSCREEN_DELAY_MS
+    portal.state.offer_initial_fullscreen = change != "absent"
+    client = make_client(run_kind=RunKind.CHECKOUT)
+    client.login()
+    page = client._live_page()
+    evaluate = page.evaluate
+    observations: list[str] = []
+
+    def change_before_grant(expression: str, arg: object = None) -> object:
+        if expression == horizon_playwright._GRANT_FULLSCREEN:
+            observations.append(change)
+            assert page.locator("#okDialogBtn").is_visible()
+            if change == "vanished":
+                evaluate("document.querySelector('#dialog').hidden = true")
+            else:
+                evaluate("document.querySelector('.modal-body').textContent = 'Log Off Desktop'")
+        return evaluate(expression, arg)
+
+    monkeypatch.setattr(page, "evaluate", change_before_grant)
+    client.log_off(DESKTOP)
+
+    assert observations == ([] if change == "absent" else [change])
+    events = portal.state.events
+    assert "fullscreen-accepted" not in events
+    if change == "replaced":
+        assert "fullscreen-cancelled" in events
+    assert events.count("windows-input:Existing Run|shutdown /l|Enter") == 1
+    assert "kill-session" not in events
+
+
+@pytest.mark.parametrize(
+    "shape",
+    [
+        "exact",
+        "css-spacing",
+        "disabled-cancel",
+        "aria-disabled-ok",
+        "covered-ok",
+        "wrong-route",
+        "extra",
+        "double-period",
+        "duplicate",
+        "hidden-decoy",
+        "other-controls",
+        "hidden-title",
+    ],
+)
+def test_only_a_unique_visible_fullscreen_permission_can_get_ok(
+    client: PlaywrightHorizonClient, shape: str
+) -> None:
+    """The production selector cannot depend on the test portal's heading class or ID."""
+    page = client._new_page()
+    page.set_content(
+        """<div class="modal-content">
+            <header>Fullscreen</header>
+            <section> Click OK to grant permission for   full screen. </section>
+            <button id="okDialogBtn">OK</button> <button id="cancelDialogBtn">Cancel</button>
+        </div>"""
+    )
+    page.evaluate(
+        """shape => {
+            location.hash = '#/desktop';
+            const modal = document.querySelector('.modal-content');
+            const body = modal.querySelector('section');
+            const accept = modal.querySelector('#okDialogBtn');
+            const decline = modal.querySelector('#cancelDialogBtn');
+            if (shape === 'css-spacing') {
+                // Same visible controls. Only the source of the gap between them changes.
+                accept.nextSibling.remove();
+                decline.style.marginLeft = '16px';
+            }
+            if (shape === 'disabled-cancel') decline.disabled = true;
+            if (shape === 'aria-disabled-ok') accept.setAttribute('aria-disabled', 'true');
+            if (shape === 'covered-ok') {
+                const overlay = document.createElement('div');
+                overlay.style.cssText = 'position:fixed;inset:0;z-index:5;background:white';
+                document.body.append(overlay);
+            }
+            if (shape === 'wrong-route') location.hash = '#/launchitems';
+            if (shape === 'extra') body.append(' Discard changes?');
+            if (shape === 'double-period') body.append('.');
+            if (shape === 'duplicate') document.body.append(modal.cloneNode(true));
+            if (shape === 'hidden-decoy') {
+                const decoy = modal.cloneNode(true);
+                decoy.hidden = true;
+                document.body.prepend(decoy);
+                body.textContent = 'Log Off Desktop';
+            }
+            if (shape === 'hidden-title') modal.querySelector('header').hidden = true;
+            if (shape === 'other-controls') {
+                const ok = modal.querySelector('#okDialogBtn');
+                ok.removeAttribute('id');
+                document.body.append(Object.assign(ok.cloneNode(true), {id:'okDialogBtn'}));
+            }
+            window.grants = 0;
+            document.addEventListener('click', event => {
+                if (event.target.id === 'okDialogBtn') window.grants++;
+                modal.hidden = true;
+            });
+        }""",
+        shape,
+    )
+    client._checkout_fullscreen_grant_pending = True
+    deadline = time.monotonic() + FAST.action_ms / 1000
+    expected = shape in {"exact", "css-spacing"}
+    assert client._grant_checkout_fullscreen(page, deadline) is expected
+    assert not client._grant_checkout_fullscreen(page, deadline)
+    assert page.evaluate("window.grants") == int(expected)
+
+
+def test_a_visible_modal_without_buttons_blocks_windows_input(
+    make_client: Callable[..., PlaywrightHorizonClient],
+    portal: Portal,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    portal.state.session = "disconnected"
+    portal.state.paint_desktop = "rgb(0, 120, 215)"
+    portal.state.run_already_open = True
+    client = make_client(run_kind=RunKind.CHECKOUT)
+    client.login()
+    page = client._live_page()
+    real_wait = page.wait_for_timeout
+    presses: list[str] = []
+
+    def show_modal_after_run(timeout: float) -> None:
+        real_wait(timeout)
+        if timeout == 2_000:
+            page.evaluate(
+                """() => {
+                    const dialog = document.querySelector('#dialog');
+                    dialog.querySelectorAll('button').forEach(button => button.remove());
+                    dialog.hidden = false;
+                }"""
+            )
+
+    monkeypatch.setattr(page, "wait_for_timeout", show_modal_after_run)
+    monkeypatch.setattr(page.keyboard, "press", presses.append)
+
+    fails_with(Reason.LOGOFF_NOT_CONFIRMED, lambda: client.log_off(DESKTOP))
+
+    assert page.locator("#dialog .modal-content").is_visible()
+    assert page.locator("#dialog button").count() == 0
+    assert portal.state.events.count("fullscreen-accepted") == 1
+    assert presses == []
+    assert "windows-sign-out" not in portal.state.events
+    assert "kill-session" not in portal.state.events
+
+
+@pytest.mark.parametrize("decoration", ["hidden-copy", "svg", "svg-other-dialog"])
+def test_initial_offer_with_hidden_or_decorative_elements(
+    make_client: Callable[..., PlaywrightHorizonClient],
+    portal: Portal,
+    monkeypatch: pytest.MonkeyPatch,
+    decoration: str,
+) -> None:
+    portal.state.session = "disconnected"
+    portal.state.paint_desktop = "rgb(0, 120, 215)"
+    portal.state.run_already_open = True
+    if decoration == "svg-other-dialog":
+        portal.state.initial_dialog_message = "Log Off Desktop"
+    client = make_client(run_kind=RunKind.CHECKOUT)
+    client.login()
+    page = client._live_page()
+    evaluate = page.evaluate
+    decorations: list[str] = []
+
+    def decorate(expression: str, arg: object = None) -> object:
+        if expression == horizon_playwright._GRANT_FULLSCREEN:
+            decorations.append(decoration)
+            evaluate(
+                """style => {
+                    const modal = document.querySelector('.modal-content');
+                    if (style === 'hidden-copy') {
+                        const clone = modal.cloneNode(true);
+                        clone.hidden = true;
+                        document.body.append(clone);
+                    } else {
+                        modal.querySelector('button').insertAdjacentHTML('afterbegin',
+                            '<svg width="8" height="8"><circle cx="4" cy="4" r="3"/></svg>');
+                    }
+                }""",
+                decoration,
+            )
+        return evaluate(expression, arg)
+
+    monkeypatch.setattr(page, "evaluate", decorate)
+    client.log_off(DESKTOP)
+
+    assert decorations == [decoration]
+    events = portal.state.events
+    assert events.count("fullscreen-accepted") == int(decoration != "svg-other-dialog")
+    assert events.count("fullscreen-cancelled") == int(decoration == "svg-other-dialog")
+    assert events.count("windows-input:Existing Run|shutdown /l|Enter") == 1
+    assert client.desktop_status(DESKTOP).state is SessionState.NO_SESSION
+
+
+@pytest.mark.parametrize("gap", ["selection", "typing", "focus-loss", "enter"])
+def test_interrupted_windows_command_never_reaches_enter(
+    make_client: Callable[..., PlaywrightHorizonClient],
+    portal: Portal,
+    monkeypatch: pytest.MonkeyPatch,
+    gap: str,
+) -> None:
+    portal.state.session = "disconnected"
+    portal.state.paint_desktop = "rgb(0, 120, 215)"
+    portal.state.run_already_open = True
+    client = make_client(run_kind=RunKind.CHECKOUT)
+    client.login()
+    page = client._live_page()
+    # The document sees the keyboard event after WMKS. Count any later keys that
+    # reach the client or the dialog. No key values leave the browser.
+    page.evaluate(
+        """gap => {
+            window.interrupted = false;
+            window.keysAfterInterruption = 0;
+            window.interrupt = () => {
+                window.interrupted = true;
+                if (gap === 'focus-loss') {
+                    document.querySelector('#sidebar-toggler').focus();
+                } else {
+                    document.querySelector('#dialog').hidden = false;
+                    document.querySelector('#cancelDialogBtn').focus();
+                }
+            };
+            document.addEventListener('keydown', event => {
+                if (window.interrupted) {
+                    window.keysAfterInterruption++;
+                } else if (gap === 'selection' && event.ctrlKey && event.code === 'KeyA') {
+                    window.interrupt();
+                } else if ((gap === 'typing' || gap === 'focus-loss') && event.key === 'u') {
+                    window.interrupt();
+                }
+            });
+        }""",
+        gap,
+    )
+    real_press = page.keyboard.press
+    presses: list[str] = []
+
+    def press(key: str) -> None:
+        presses.append(key)
+        if gap == "enter" and key == "Enter":
+            page.evaluate("window.interrupt()")
+        real_press(key)
+
+    monkeypatch.setattr(page.keyboard, "press", press)
+    fails_with(Reason.LOGOFF_NOT_CONFIRMED, lambda: client.log_off(DESKTOP))
+
+    assert page.evaluate("window.interrupted")
+    assert page.evaluate("window.keysAfterInterruption") == 0
+    if gap != "enter":
+        assert presses == ["Control+A"]
+    assert portal.state.events.count("fullscreen-accepted") == 1
+    assert "windows-sign-out" not in portal.state.events
+    assert not any(event.startswith("windows-input:") for event in portal.state.events)
+    assert "kill-session" not in portal.state.events
 
 
 def test_log_off_never_accepts_ok_on_another_initial_dialog(
@@ -735,9 +1067,9 @@ def test_log_off_retries_the_fresh_tile_menu_after_fullscreen_blocks_its_click(
     real_dialog_check = client._dialog_in_the_way
     real_click = Locator.click
 
-    def reload_fresh_list() -> None:
+    def reload_fresh_list(check: horizon_playwright._Confirmation, deadline: float) -> None:
         nonlocal fresh_list_reloaded
-        real_reload()
+        real_reload(check, deadline)
         fresh_list_reloaded = True
 
     def observe_first_dialog_check(observed_page: Page, deadline: float) -> bool:
@@ -1113,7 +1445,8 @@ def test_a_log_off_is_confirmed_only_once_a_fresh_list_shows_the_session_gone(
     portal.state.session = "disconnected"
     portal.state.paint_desktop = "rgb(0, 120, 215)"
     portal.state.logoff_lag_lists = 2
-    client = make_client(run_kind=RunKind.CHECKOUT)
+    # Three fresh lists and the immediate status read each wait for a real menu to close.
+    client = make_client(run_kind=RunKind.CHECKOUT, timeouts=replace(FAST, logoff_confirm_ms=6_000))
     client.login()
 
     client.log_off(DESKTOP)
@@ -1136,6 +1469,94 @@ def test_a_log_off_is_confirmed_through_a_fresh_login_when_a_reload_ends_the_web
     assert "windows-sign-out" in portal.state.events
     assert portal.state.events.count("login-accepted") == 2
     assert client.desktop_status(DESKTOP).state is SessionState.NO_SESSION
+
+
+def test_a_stalled_desktop_route_recovers_without_reloading_blast(
+    make_client: Callable[..., PlaywrightHorizonClient],
+    portal: Portal,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    portal.state.session = "disconnected"
+    portal.state.paint_desktop = "rgb(0, 120, 215)"
+    portal.state.keep_desktop_route = True
+    client = make_client(run_kind=RunKind.CHECKOUT, timeouts=STALL_RECOVERY_TIMEOUTS)
+    client.login()
+
+    with caplog.at_level(logging.INFO):
+        client.log_off(DESKTOP)
+        assert client.desktop_status(DESKTOP).state is SessionState.NO_SESSION
+
+    assert portal.state.events.count("blast-open") == 1
+    assert portal.state.events.count("windows-sign-out") == 1
+    assert portal.state.events.count("login-accepted") == 2
+    assert "phase=route" in caplog.text
+    assert "phase=status" in caplog.text
+    assert "kill-session" not in portal.state.events
+
+
+def test_a_refused_confirmation_login_stops_without_a_login_screenshot(
+    make_client: Callable[..., PlaywrightHorizonClient], portal: Portal, photographed: list[str]
+) -> None:
+    portal.state.session = "disconnected"
+    portal.state.paint_desktop = "rgb(0, 120, 215)"
+    portal.state.login_survives_reload = False
+    portal.state.reject_recovery_login = True
+    client = make_client(run_kind=RunKind.CHECKOUT)
+    client.login()
+
+    error = fails_with(Reason.LOGIN_REJECTED, lambda: client.log_off(DESKTOP))
+
+    assert error.screenshot is None
+    assert set(photographed) == {"#/desktop"}
+    assert portal.state.events.count("login-accepted") == 1
+    assert portal.state.events.count("login-rejected") == 1
+    assert portal.state.events.count("windows-sign-out") == 1
+
+
+def test_a_different_tile_without_a_session_cannot_confirm_sign_out(
+    make_client: Callable[..., PlaywrightHorizonClient], portal: Portal
+) -> None:
+    portal.state.session = "disconnected"
+    portal.state.paint_desktop = "rgb(0, 120, 215)"
+    client = make_client(run_kind=RunKind.CHECKOUT)
+    client.login()
+    assert client.desktop_status(DESKTOP).state is SessionState.DISCONNECTED
+    page = client._page
+    assert page is not None
+    page.route(
+        "**/fixture/launch-items",
+        lambda route: route.fulfill(json=[{"id": "other", "name": "Other", "session": "none"}]),
+    )
+
+    fails_with(Reason.DESKTOP_NOT_FOUND, lambda: client.log_off(DESKTOP))
+
+    assert portal.state.events.count("windows-sign-out") == 1
+    assert portal.state.events.count("login-accepted") == 1
+
+
+def test_the_status_read_after_log_off_cancels_a_late_client_dialog(
+    make_client: Callable[..., PlaywrightHorizonClient], portal: Portal
+) -> None:
+    portal.state.session = "disconnected"
+    portal.state.paint_desktop = "rgb(0, 120, 215)"
+    client = make_client(run_kind=RunKind.CHECKOUT)
+    client.login()
+    client.log_off(DESKTOP)
+    page = client._page
+    assert page is not None
+    page.evaluate(
+        """() => {
+            document.querySelector('#logoffDialog').hidden = false;
+            document.querySelector('#cancelDialogBtn').onclick = () => { window.cancelled = true; };
+            document.querySelector('#okDialogBtn').onclick = () => { window.accepted = true; };
+        }"""
+    )
+
+    assert client.desktop_status(DESKTOP).state is SessionState.NO_SESSION
+
+    assert page.evaluate("window.cancelled && !window.accepted")
+    assert portal.state.events.count("windows-sign-out") == 1
+    assert portal.state.events.count("login-accepted") == 1
 
 
 def test_a_desktop_that_never_becomes_ready_receives_no_windows_input(
@@ -1777,11 +2198,13 @@ def test_the_photo_waits_no_longer_than_the_capture_has_left(
 
 
 def test_a_page_closed_after_a_blank_sample_stops_the_capture_without_a_failure(
-    client: PlaywrightHorizonClient,
+    make_client: Callable[..., PlaywrightHorizonClient],
     artifacts: RecordingArtifacts,
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
+    # Leave a full sample interval after the real page closes so the loop can observe it.
+    client = make_client(timeouts=replace(FAST, desktop_paint_ms=SHORT_PAINT_MS))
     client.login()
     client.open_desktop(DESKTOP)
     paint_remote_surface(client, "rgb(0, 0, 0)")
@@ -1962,7 +2385,8 @@ def test_a_log_off_is_finally_photographed_only_once_the_broker_has_ended_the_se
         return real_screenshot(page, *args, **kwargs)
 
     monkeypatch.setattr(Page, "screenshot", spy)
-    client = make_client(run_kind=RunKind.CHECKOUT)
+    # Allow three fresh lists before the final photo takes its share of the time left.
+    client = make_client(run_kind=RunKind.CHECKOUT, timeouts=replace(FAST, logoff_confirm_ms=6_000))
     client.login()
 
     shot = client.log_off(DESKTOP)
