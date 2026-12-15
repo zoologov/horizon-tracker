@@ -133,8 +133,10 @@ The interruption safeguards passed their controls. Re-review found a further los
 
 After the Enter dispatch, confirmed page loss or navigation during guard inspection can continue into read-only broker confirmation. An explicitly blocked Enter and unrelated live-page errors remain failures. The deadline and single login allowance are unchanged.
 
+The tester verified the post-dispatch transition with sixteen independent probes. The full isolated Docker run of 951b9e2 passed 2,199 checks with 11 skips for tooling and 98.68% branch-aware coverage. All eleven tool checks passed on macOS. A new live run is still outstanding.
+
 ## Current Phase
 
-- **Phase:** Development
-- **Current bead:** ht-dik — verify the confirmation transition
+- **Phase:** Review
+- **Current bead:** ht-6rq — recheck the complete permission contract
 - **Blockers:** No dependency blockers. Live validation requires a separate owner decision.

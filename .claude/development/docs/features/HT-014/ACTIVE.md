@@ -1,13 +1,13 @@
 # ACTIVE: HT-014 — Confirm sign-out and deliver run reports
 
 > **Last updated:** 2026-12-15
-> **Phase:** Development
+> **Phase:** Review
 
 ---
 
 ## Current Bead
 
-**Bead:** ht-dik — verify the confirmation transition
+**Bead:** ht-6rq — recheck the complete permission contract
 **Goal:** Recover a fresh sign-out verdict and retry safe report deliveries.
 **Done when:** The approved scenarios pass together, review and documentation are complete, and the owner has verified a separately authorised live run.
 
@@ -43,8 +43,8 @@
 | ht-7xb | Done | Seven independent browser probes passed. All 11 missing Docker tool checks passed on macOS. |
 | ht-fpl | Done | Original two findings fixed. The last post-dispatch guard lookup exposed a new major issue. |
 | ht-x4o | Done | Eight deterministic tests cover dismissal, loss and the negative controls. |
-| ht-dik | in progress | Verify the post-dispatch behavior separately. |
-| ht-6rq | blocked | Independently verify the race correction. |
+| ht-dik | Done | Post-dispatch controls and network-isolated Linux run passed. |
+| ht-6rq | ready | Complete the independent review before documentation. |
 
 ## Notes
 
