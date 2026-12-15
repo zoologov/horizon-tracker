@@ -1,8 +1,7 @@
 # Telegram notifier
 
-The `Notifier` port over the Telegram Bot API: a photo with a caption or a text
-message. A failed delivery is logged and never raised, and the token never reaches a
-log.
+`TelegramNotifier` implements the `Notifier` port. It attempts delivery to the owner's
+Telegram chat and records one outcome without changing the result of the run.
 
 ## Source
 
@@ -12,38 +11,55 @@ log.
 
 ### Purpose
 
-Every run sends one message to the configured chat (`TELEGRAM_CHAT_ID`) from the
-Telegram bot whose token the service holds (`TELEGRAM_BOT_TOKEN`).
-A report that carries a screenshot, of a confirmed success or of a failure, goes out as
-that photo with the text as its caption. A run must never fail because its notification
-failed, and the bot token, which sits in the path of every Bot API URL, must not leak
-into the journal.
+The owner receives the report in the language selected by `HT_LANGUAGE` (English by
+default). A successful or failed run can carry a screenshot. The notifier prefers a photo
+with the report as its caption. It avoids sending a second message when the first one
+might already have reached `TELEGRAM_CHAT_ID`.
 
 ### How it works
 
-`send(report)` renders the text with `render(report, language)` from the domain, in the
-language the notifier was built with (the CLI passes `Settings.language`, read from
-`HT_LANGUAGE`, English by default), and then:
+`send(report)` starts a 90-second monotonic budget, calls `render(report, language)` once
+and reads the screenshot bytes once if a path is present. Photo attempts reuse the same
+bytes and filename. The text message uses the same rendered text as the photo caption.
 
-1. if the report has a screenshot, reads it and posts `sendPhoto` with the text as the
-   caption;
-2. if there is no screenshot, the file cannot be read, or `sendPhoto` fails or is
-   refused, posts `sendMessage` with the same text.
+A report without a readable screenshot goes directly to `sendMessage`. Otherwise the
+notifier tries `sendPhoto` first. Each method allows one retry after one second, only
+for `httpx.ConnectError` or `httpx.ConnectTimeout`. The notifier skips the wait if it
+would consume the remaining time. At most four requests start. Each request uses the
+smaller of 20 seconds and the remaining time as the HTTPX timeout. HTTPX applies this
+limit to individual phases, so a request can finish after the deadline. No new request
+starts after expiry.
 
-Each call is a `POST` to `https://api.telegram.org/bot<token>/<method>` with a 20-second
-timeout, bounded so a hung API cannot hold the run. A network error or a status other
-than 200 is logged with the error's text or the API's `description`, with the token
-replaced by `<token>`, and the call answers `False`.
+| Evidence | Outcome | Next action |
+|---|---|---|
+| HTTP 200 with JSON boolean `ok=true` | `delivered` | Stop. |
+| HTTP 200 or 4xx with JSON boolean `ok=false` | `refused` | For a photo, try text if time remains. |
+| Both connection attempts failed | `unavailable` | For a photo, try text if time remains. |
+| Read or write failure, another HTTPX error, malformed or conflicting reply, redirect, 5xx or any other response | `uncertain` | Stop. Telegram may have accepted the report. |
+| Too little time to start the next submission | `deadline` | Stop. |
 
-The constructor installs a filter on the `httpx` logger, once per process, that masks
-the token in any Bot API URL a log record mentions, so httpx's own request lines carry
-`bot<token>` instead of the token.
+The notifier never follows redirects. It never retries an explicit refusal. A second
+submission after a lost reply could duplicate the report. An outage can leave the owner
+without a message.
+
+### Diagnostics
+
+A single terminal record gives `outcome`, `method`, `photo_attempts`, `text_attempts`
+and an HTTP status or error class. A text fallback adds the photo outcome and its
+status or error class. An unreadable screenshot appears as `screenshot=unreadable` with
+zero photo attempts. A successful delivery without fallback uses INFO. Other results
+use WARNING. The records omit the report, file path, chat ID, token, URL, server text
+and exception message.
+
+The constructor installs one filter on the `httpx` logger. For a report submission it
+keeps only the request method, Telegram host and Bot API method. Other calls retain
+the command bot's existing token masking.
 
 ## Invariants
 
 - `send()` never raises for a delivery failure.
 - The module never logs a URL or an unredacted error.
-- The screenshot is an attachment; the text never names its path.
+- The screenshot is an attachment. The text never names its path.
 - A malformed token (not `<bot id>:<secret>`) or an empty chat id is refused at
   construction with `ValueError`, whose message never echoes the token. The CLI turns
   that refusal into a configuration error for `TELEGRAM_BOT_TOKEN`.
@@ -72,7 +88,14 @@ API with the same token and imports it from here instead of repeating it:
 
 ## Testing
 
-Tests: `tests/unit/infrastructure/test_telegram.py`, on `httpx.MockTransport`.
+`tests/unit/infrastructure/test_telegram.py` checks submission counts, timeout limits,
+payload reuse and privacy with `httpx.MockTransport` and a simulated monotonic clock.
+The three CLI scenarios in `tests/acceptance/features/telegram_delivery.feature` use a
+scripted Bot API that tracks submissions separately from messages received by the owner.
+
+- `A transient Telegram connection failure delivers one notification after retry`
+- `Exhausted photo and text delivery attempts leave the run result unchanged`
+- `An uncertain Telegram delivery is not submitted again`
 
 The acceptance suite runs the real notifier over a recording Bot API
 (`tests/support/bot_api.py`), built by the CLI's own `build_notifier` from the settings

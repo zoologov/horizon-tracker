@@ -85,6 +85,7 @@
   var fullscreenOnStartClick = false;
   var fullscreenOnFreshList = false;
   var fullscreenOnFreshListDelayMs = 0;
+  var keepDesktopRoute = false;
   var initialFullscreenDelayMs = 0;
   var initialDialogMessage = "Click OK to grant permission for full screen";
   var freshListFullscreenVisible = false;
@@ -181,7 +182,7 @@
       return response.json();
     }).then(function (items) {
       launchItemsModel = items.map(function (item) {
-        return { id: item.id, name: item.name, logoffEnabled: item.session !== "none" };
+        return { id: item.id, name: item.name, omitLogoff: item.omitLogoff, logoffEnabled: item.session !== "none" };
       });
       return launchItemsModel;
     });
@@ -256,10 +257,12 @@
     function nothing() {}
 
     entries.appendChild(menuEntry("menu-item-launch-btn", "Connect", true, function () { launch(id); }));
-    entries.appendChild(menuEntry("menu-item-logoff-btn", "Log Off", item.logoffEnabled, function () {
-      loggingOff = item;
-      byId("logoffDialog").hidden = !logoffDialog;
-    }));
+    if (!item.omitLogoff) {
+      entries.appendChild(menuEntry("menu-item-logoff-btn", "Log Off", item.logoffEnabled, function () {
+        loggingOff = item;
+        byId("logoffDialog").hidden = !logoffDialog;
+      }));
+    }
     entries.appendChild(menuEntry("menu-item-reset-btn", "Reset", false, nothing));
     entries.appendChild(menuEntry("menu-item-restart-btn", "Restart", false, nothing));
     entries.appendChild(menuEntry("menu-item-close-btn", "Close", false, nothing));
@@ -419,7 +422,7 @@
       if (event.key === "Enter") {
         event.preventDefault();
         if (windowsCommand === "shutdown /l") {
-          location.hash = "#/launchitems";
+          if (!keepDesktopRoute) { location.hash = "#/launchitems"; }
           if (window.blast) { window.blast.close(); }
           post("/fixture/event", {
             name: "windows-sign-out",
@@ -562,6 +565,7 @@
     fullscreenOnStartClick = portal.fullscreen_on_start_click;
     fullscreenOnFreshList = portal.fullscreen_on_fresh_list;
     fullscreenOnFreshListDelayMs = portal.fullscreen_on_fresh_list_delay_ms || 0;
+    keepDesktopRoute = portal.keep_desktop_route;
     initialFullscreenDelayMs = portal.initial_fullscreen_delay_ms || 0;
     initialDialogMessage = portal.initial_dialog_message;
     // Configuration must precede the first route's asynchronous launch-items read. On a

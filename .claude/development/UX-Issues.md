@@ -121,3 +121,15 @@ Entry template: `## #N — short name` · **Tool** · **What happened** · **Wha
 - **What happened:** a graph plan whose nodes carried `"priority": "P1"` failed with `cannot unmarshal string into Go struct field GraphApplyNode.nodes.priority of type int`; the CLI's own `--priority` help advertises `0-4 or P0-P4`, and the /task-init example does not show a priority field. Changing the four values to integer `1` made the same plan succeed.
 - **What was expected:** graph nodes accept the same P0–P4 spellings as the CLI, or the graph schema/example explicitly documents integer-only priorities.
 - **Where:** HT-014 bead DAG creation, 2026-11-22. **Class:** external / friction.
+
+## #21 — nested headings can hide all impact rows from the axes reader
+- **Tool:** Beadloom 9.0.0
+- **What happened:** Two generated impact tables were placed under level-three headings inside the RFC's Axes section. The reader printed an empty refs line and no seed. Replacing the nested headings with bold text let it read both declared targets.
+- **What was expected:** The reader should retain nested tables until the next peer heading, or report which heading ended the section.
+- **Where:** HT-014, `beadloom axes RFC.md --refs`, 2026-12-15. **Class:** false signal.
+
+## #22 — linked worktree hook discovery misses the configured hooks path
+- **Tool:** Beadloom 9.0.0
+- **What happened:** In a linked worktree, `beadloom install-hooks` reported a missing .git/hooks directory. The common Git directory already had the managed hooks. The configured hooks path pointed to a missing directory. The coordinator linked the two existing hooks into that path locally.
+- **What was expected:** Discover the active directory with Git and distinguish an absent installation from a linked worktree.
+- **Where:** HT-014, 2026-12-15. **Class:** friction.

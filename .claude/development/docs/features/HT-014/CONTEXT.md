@@ -1,0 +1,105 @@
+# CONTEXT: HT-014 — Confirm sign-out and deliver run reports
+
+> **Status:** Approved
+> **Created:** 2026-12-15
+> **Last updated:** 2026-12-15
+
+---
+
+## Goal
+
+Confirm a completed Windows sign-out within the same checkout attempt when fresh broker
+evidence is available. Deliver the original run report across a temporary Telegram connection
+failure without a second submission when the first delivery is uncertain.
+
+## Key Constraints
+
+- Continue parent `ht-51k`. The original BRIEF and BEAD-01 through BEAD-04 document earlier
+  work. The owner approved the two-adapter extension, PRD and RFC on 2026-12-15.
+- Work from main `25be313` in `features/HT-014-stability`. Keep the unmerged `cee5896` trial
+  separate. The live installation runs `v1.1.6`. Distinguish these three baselines in evidence.
+- Both the older trial and the published release timed out confirming sign-out. The next
+  login found no session. The owner confirmed the Windows records on the dedicated host.
+  The exact failing Playwright operation remains unknown.
+- On the dedicated host, photo and text both failed to connect. The owner received the
+  later checkout report. The dedicated bot has no observed 409 conflict. Bot polling,
+  DNS settings, host routing and credentials stay outside this change.
+- Preserve the public ports, application policies, skip semantics, CLI, schedule, storage
+  and configuration. The one-Enter invariant applies within an attempt. Application-level
+  retries retain their existing policy.
+- Use isolated HTML Access fixtures and fake Telegram transports. No live login from the
+  development environment. A live cycle requires separate approval, the dedicated VPS
+  and external confirmation by the owner. Keep live timers, deployed code and tags intact.
+
+## Code Standards
+
+### Language and Environment
+
+- Python 3.12+, uv and the locked environment. Check Python 3.12 and 3.13 in CI.
+- Use synchronous Playwright with Chrome and HTTPX. Write code, documentation, tracker
+  evidence and commit messages in English. Preserve the configured report language.
+
+### Methodologies
+
+| Methodology | Application |
+|---|---|
+| TDD | Record a reproducible failure first, implement the smallest correction, then refactor on green. |
+| Clean Code | Give each module one named responsibility. Keep time and transport tests deterministic. |
+| Architecture | CLI → infrastructure → application → domain. Domain owns ports. Keep external I/O in adapters. |
+
+### Testing
+
+- pytest, pytest-bdd and pytest-cov. Maintain the 80% coverage floor. Record exact exclusions.
+- Keep all five new scenario names identical to the approved PRD. The initial planning
+  snapshot reports the outstanding references until executable scenarios land.
+- On this Mac, the sandboxed Chromium process failed at startup. Use an isolated Linux
+  environment for browser checks when needed. A local fixture does not prove production behavior.
+
+### Code Quality
+
+- Run `uv run ruff check src/ tests/`, `uv run ruff format --check src/ tests/`,
+  `uv run mypy src/` with strict settings, and the combined pytest suite.
+- Reindex before Beadloom sync-check, strict lint, doctor and CI. Report each result separately.
+
+### Restrictions
+
+- No unjustified Any or type ignores, bare exceptions, mutable defaults, debug prints,
+  breakpoints, wildcard imports, unsafe YAML, interpolated SQL or os.path.
+- Keep passwords, bot tokens, chat IDs, URLs, screenshots of login, raw transport errors
+  and payloads out of diagnostics. No arbitrary OK clicks, repeated Windows input during
+  recovery or broker kill-session request.
+
+## Architectural Decisions
+
+| Date | Decision | Reason |
+|---|---|---|
+| 2026-12-15 | Share one monotonic post-Enter deadline across confirmation reads and at most one fresh login. | Nested waits must leave time for independent confirmation. |
+| 2026-12-15 | Require a fresh named tile and a present, hidden logoff item. | A missing element or connection loss is inconclusive. |
+| 2026-12-15 | Permit one retry per Telegram method for connection failures only. | A write or read failure may follow delivery. |
+| 2026-12-15 | Reuse the rendered report and photo bytes. Limit all new submissions to the shared budget. | Delivery must stay independent of the Horizon outcome. |
+
+## Related Files
+
+- The approved [PRD](PRD.md) defines the observable outcomes. The [RFC](RFC.md) records
+  both impact derivations, uncertainty and safety limits. The [plan](PLAN.md) assigns ownership.
+- Resolve the two work areas with `beadloom ctx` and `beadloom why` using
+  `horizon-playwright-client` and `telegram-notifier`. Follow their specifications to
+  the HTML Access fixture and notifier transport tests.
+- Check compatibility through `evening-checkout`, `morning-checkin`, `windowed-run`,
+  `ports`, `run-report`, `horizon-portal` and `telegram-bot-api`.
+
+### Development checkpoint
+
+The Linux baseline reproduced a failed first confirmation. Two separate signals were
+identified in the local fixture. A route change could precede replacement of the old
+login form. Optional capture could also consume the time needed by the next read.
+Focused tests passed after both corrections. Their ability to explain the production
+timeout remains to be checked on a separately approved live run.
+
+The first independent check found that a stale login form could be captured after a route change. The developer reproduced that risk, required positive page safety evidence and kept recovery failure screenshots private. A fixed per-read limit capped by remaining time prevents late polling from forcing an unnecessary login. The two deliberate-stall positive fixtures allow six seconds. The production deadline and all deterministic negative controls remain unchanged.
+
+## Current Phase
+
+- **Phase:** Development
+- **Current bead:** ht-ys9 — verify the combined changes
+- **Blockers:** No dependency blockers. Live validation requires a separate owner decision.

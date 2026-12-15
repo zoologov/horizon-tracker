@@ -17,6 +17,7 @@ the same thread, so a client is closed (it is a context manager) before the next
 """
 
 # beadloom:domain=infrastructure
+# beadloom:feature=horizon-playwright-client
 
 import base64
 import logging
@@ -247,6 +248,37 @@ class HorizonTimeouts:
     desktop_paint_ms: int = 60_000
 
 
+@dataclass
+class _Confirmation:
+    """One Windows Enter and the broker reads that follow it, including desktop_status."""
+
+    name: str
+    started: float
+    deadline: float
+    recovered: bool = False
+    phase: str = "route"
+
+    def list_deadline(self) -> float:
+        """Reserve time for recovery without shrinking the reload allowance on every poll."""
+        if self.recovered:
+            return self.deadline
+        allowance = (self.deadline - self.started) / 3
+        return min(self.deadline, time.monotonic() + allowance)
+
+    def photo_deadline(self) -> float:
+        """Reserve the rest of the remaining time for the mandatory status read."""
+        now = time.monotonic()
+        return now + (self.deadline - now) / 3
+
+    def log(self, outcome: str) -> None:
+        logger.info(
+            "Horizon sign-out phase=%s elapsed_ms=%d outcome=%s",
+            self.phase,
+            (time.monotonic() - self.started) * 1000,
+            outcome,
+        )
+
+
 class _Frame(Enum):
     """What one capture sample decided, when it did not save a file."""
 
@@ -296,6 +328,7 @@ class PlaywrightHorizonClient:
         self._websockets: list[WebSocket] = []
         self._opened_desktop: str | None = None
         self._checkout_fullscreen_grant_pending = False
+        self._confirmed: _Confirmation | None = None
 
     def __repr__(self) -> str:
         return f"PlaywrightHorizonClient(horizon_url={self._base_url!r}, run_kind={self._run_kind})"
@@ -315,19 +348,26 @@ class PlaywrightHorizonClient:
 
     def login(self) -> None:
         """Authenticate on ``#/home``; returns on ``#/launchitems``, fails on the error dialog."""
-        with self._step(Reason.PORTAL_UNREACHABLE):
+        self._login()
+
+    def _login(self, deadline: float | None = None) -> None:
+        """Reuse normal authentication in a fresh context, capped during confirmation."""
+        load = self._timeouts.page_load_ms
+        action = self._timeouts.action_ms
+        with self._step(Reason.PORTAL_UNREACHABLE, screenshot=deadline is None):
             page = self._new_page()
-            page.goto(self._url(LOGIN_ROUTE), timeout=self._timeouts.page_load_ms)
-            page.locator(USERNAME_FIELD).wait_for(timeout=self._timeouts.page_load_ms)
-        with self._step(Reason.UNEXPECTED):
-            page.locator(USERNAME_FIELD).fill(self._username)
-            page.locator(PASSWORD_FIELD).fill(self._password)
-            page.locator(LOGIN_BUTTON).click()
-            accepted = self._poll(self._login_verdict, self._timeouts.login_ms)
-        if accepted is None:
-            raise self._failure(Reason.UNEXPECTED)
+            page.goto(self._url(LOGIN_ROUTE), timeout=_bounded(load, deadline))
+            page.locator(USERNAME_FIELD).wait_for(timeout=_bounded(load, deadline))
+        with self._step(Reason.UNEXPECTED, screenshot=deadline is None):
+            page.locator(USERNAME_FIELD).fill(self._username, timeout=_bounded(action, deadline))
+            page.locator(PASSWORD_FIELD).fill(self._password, timeout=_bounded(action, deadline))
+            page.locator(LOGIN_BUTTON).click(timeout=_bounded(action, deadline))
+            accepted = self._poll(self._login_verdict, _bounded(self._timeouts.login_ms, deadline))
         if not accepted:
-            raise self._failure(Reason.LOGIN_REJECTED)
+            reason = Reason.UNEXPECTED if accepted is None else Reason.LOGIN_REJECTED
+            if deadline is not None:
+                raise HorizonClientError(reason)
+            raise self._failure(reason)
         logger.info("Horizon login accepted")
 
     def desktop_status(self, name: str) -> DesktopStatus:
@@ -335,6 +375,10 @@ class PlaywrightHorizonClient:
 
         A client that has disconnected (or never logged in) logs in again to read the tile.
         """
+        confirmed, self._confirmed = self._confirmed, None
+        if confirmed is not None and confirmed.name == name:
+            with self._step(Reason.LOGOFF_NOT_CONFIRMED):
+                return DesktopStatus(name, self._broker_session_state(confirmed, reload=False))
         if self._opened_desktop == name and self._desktop_is_open():
             return DesktopStatus(name, SessionState.CONNECTED)
         with self._step(Reason.UNEXPECTED):
@@ -343,6 +387,7 @@ class PlaywrightHorizonClient:
 
     def open_desktop(self, name: str) -> None:
         """Launch the tile, cancel the Fullscreen offer, return once the desktop is open."""
+        self._confirmed = None
         with self._step(Reason.DESKTOP_DID_NOT_OPEN):
             self._tile(name).locator(LAUNCH_BUTTON).first.click()
             self._opened_desktop = name
@@ -569,14 +614,15 @@ class PlaywrightHorizonClient:
             if not self._refocus_ready_surface(surface):
                 raise self._failure(Reason.LOGOFF_NOT_CONFIRMED)
             page.keyboard.press("Enter")
-            confirmed = self._poll(
-                lambda: self._broker_session_state(name) is SessionState.NO_SESSION or None,
-                self._timeouts.logoff_confirm_ms,
-            )
-        if not confirmed:
-            raise self._failure(Reason.LOGOFF_NOT_CONFIRMED)
+            started = time.monotonic()
+            deadline = started + self._timeouts.logoff_confirm_ms / 1000
+            confirmation = _Confirmation(name, started, deadline)
+            while self._broker_session_state(confirmation, reload=True).has_session:
+                self._live_page().wait_for_timeout(_bounded(self._timeouts.poll_ms, deadline))
+        self._confirmed = confirmation
         logger.info("Horizon desktop logged off")
-        return self._screenshot(RunKind.CHECKOUT)
+        # The optional photo must leave time for the application's mandatory status read.
+        return self._screenshot(RunKind.CHECKOUT, deadline=confirmation.photo_deadline())
 
     def client_bundles(self) -> tuple[str, ...]:
         """The client bundles the portal serves in ``index.html``, read without logging in."""
@@ -669,17 +715,67 @@ class PlaywrightHorizonClient:
         self._close_tile_menu(tile)
         return SessionState.DISCONNECTED if offered else SessionState.NO_SESSION
 
-    def _broker_session_state(self, name: str) -> SessionState:
-        """Read the fresh tile, recovering when Fullscreen intercepts its menu click."""
-        self._reload_launch_items()
-        page = self._live_page()
-        deadline = time.monotonic() + self._timeouts.action_ms / 1000
-        if self._dialog_in_the_way(page, deadline):
-            self._wait_for_client_dialog_hidden(page, deadline)
-        tile = self._tile(name)
-        offered = _offered(self._open_fresh_tile_menu(tile, deadline))
-        self._close_tile_menu(tile)
+    def _broker_session_state(self, check: _Confirmation, *, reload: bool) -> SessionState:
+        """Read only the named tile. An unreadable menu never triggers another login."""
+        try:
+            page = self._confirmation_page(check, reload=reload)
+            deadline = min(check.deadline, time.monotonic() + self._timeouts.action_ms / 1000)
+            check.phase = "dialog"
+            if self._dialog_in_the_way(page, deadline):
+                self._wait_for_client_dialog_hidden(page, deadline)
+            check.phase = "tile"
+            tile = self._named_tile(page, check.name)
+            check.phase = "menu"
+            item = self._open_fresh_tile_menu(tile, deadline)
+            check.phase = "logoff_item"
+            offered = item.get_attribute("hidden", timeout=_left(deadline)) is None
+            check.phase = "close_menu"
+            self._close_tile_menu(tile, deadline)
+            _left(check.deadline)
+        except (PlaywrightError, HorizonClientError) as error:
+            check.log(
+                error.reason.value
+                if isinstance(error, HorizonClientError)
+                else type(error).__name__
+            )
+            raise
+        check.phase = "broker" if reload else "status"
+        check.log("active" if offered else "confirmed")
         return SessionState.DISCONNECTED if offered else SessionState.NO_SESSION
+
+    def _confirmation_page(self, check: _Confirmation, *, reload: bool) -> Page:
+        """Reserve time for independent authentication and the subsequent status read."""
+        deadline = check.list_deadline()
+        check.phase = "route"
+        page = self._page
+        try:
+            if page is not None and not page.is_closed():
+                if reload:
+                    self._reload_launch_items(check, deadline)
+                check.phase = "list"
+                if self._list_ready(page, deadline):
+                    return page
+        except PlaywrightError as error:
+            if check.recovered:
+                raise
+            outcome = type(error).__name__
+        else:
+            if check.recovered:
+                raise self._failure(Reason.LOGOFF_NOT_CONFIRMED)
+            outcome = "session_lost"
+        _left(check.deadline)
+        check.log(outcome)
+        check.recovered = True
+        check.phase = "login"
+        self._login(check.deadline)
+        check.phase = "list"
+        page = self._live_page()
+        # The launch-items hash can coexist with the previous login form. No failure
+        # evidence is safe until the freshly authenticated list has rendered.
+        with self._step(Reason.LOGOFF_NOT_CONFIRMED, screenshot=False):
+            if not self._list_ready(page, check.deadline, after_login=True):
+                raise HorizonClientError(Reason.LOGOFF_NOT_CONFIRMED)
+        return page
 
     def _open_fresh_tile_menu(self, tile: Locator, deadline: float) -> Locator:
         """Open one fresh tile's menu, cancelling a dialog that blocks its overflow click."""
@@ -687,14 +783,14 @@ class PlaywrightHorizonClient:
         button = tile.locator(TILE_MENU_BUTTON).first
         while True:
             try:
-                button.click(timeout=min(_FRESH_LIST_MENU_CLICK_MS, _remaining_ms(deadline)))
+                button.click(timeout=_bounded(_FRESH_LIST_MENU_CLICK_MS, deadline))
                 break
             except PlaywrightTimeoutError:
                 if time.monotonic() >= deadline or not self._dialog_in_the_way(page, deadline):
                     raise
                 self._wait_for_client_dialog_hidden(page, deadline)
         menu = tile.locator(TILE_MENU)
-        menu.wait_for(state="visible", timeout=_remaining_ms(deadline))
+        menu.wait_for(state="visible", timeout=_left(deadline))
         return menu.locator(LOGOFF_MENU_ITEM)
 
     def _wait_for_client_dialog_hidden(self, page: Page, deadline: float) -> None:
@@ -729,6 +825,9 @@ class PlaywrightHorizonClient:
         """The named desktop's tile on ``#/launchitems``; logs in first when no page is live."""
         page = self._launch_items_page()
         page.locator(ANY_TILE).first.wait_for(timeout=self._timeouts.page_load_ms)
+        return self._named_tile(page, name)
+
+    def _named_tile(self, page: Page, name: str) -> Locator:
         tile = page.locator(f"li:has(> {LAUNCH_BUTTON}[title={_css_string(name)}])")
         if tile.count() == 0:
             raise self._failure(Reason.DESKTOP_NOT_FOUND)
@@ -743,20 +842,26 @@ class PlaywrightHorizonClient:
             self._opened_desktop = None
         return page
 
-    def _reload_launch_items(self) -> None:
-        """Load ``#/launchitems`` again so its tiles are built from a list the broker sent.
-
-        Windows sign-out changes the broker's session, not this page's in-memory tile
-        model. Only a list fetched again shows what the broker holds. A reload that lands
-        on the login form logs in afresh, which fetches the list as well.
-        """
+    def _reload_launch_items(self, check: _Confirmation, deadline: float) -> None:
+        """Never reload the desktop route. It could open a second Blast session."""
         page = self._live_page()
-        page.reload(timeout=self._timeouts.page_load_ms)
-        page.locator(f"{ANY_TILE}, {USERNAME_FIELD}").first.wait_for(
-            timeout=self._timeouts.page_load_ms
+        load = self._timeouts.page_load_ms
+        page.wait_for_url(
+            lambda url: _route(url) in (LAUNCH_ITEMS_ROUTE, LOGIN_ROUTE),
+            wait_until="commit",
+            timeout=_bounded(load, deadline),
         )
-        if page.locator(USERNAME_FIELD).count() > 0:
-            self.login()
+        if _route(page.url) == LAUNCH_ITEMS_ROUTE:
+            check.phase = "reload"
+            page.reload(timeout=_bounded(load, deadline))
+
+    def _list_ready(self, page: Page, deadline: float, *, after_login: bool = False) -> bool:
+        """After authentication the route can change before the old form has disappeared."""
+        selector = ANY_TILE if after_login else f"{ANY_TILE}, {USERNAME_FIELD}"
+        page.locator(selector).first.wait_for(
+            timeout=_bounded(self._timeouts.page_load_ms, deadline)
+        )
+        return _route(page.url) == LAUNCH_ITEMS_ROUTE and not page.locator(USERNAME_FIELD).count()
 
     def _open_tile_menu(self, tile: Locator) -> Locator:
         """Open the tile's "…" menu, wait for the menu itself, return its log-off item."""
@@ -765,13 +870,16 @@ class PlaywrightHorizonClient:
         menu.wait_for(state="visible")
         return menu.locator(LOGOFF_MENU_ITEM)
 
-    def _close_tile_menu(self, tile: Locator) -> None:
+    def _close_tile_menu(self, tile: Locator, deadline: float | None = None) -> None:
         """Close the tile's menu the way the client does: a click on the document.
 
         The menu ignores Escape; it listens for a click anywhere outside its trigger.
         """
-        self._live_page().locator("body").dispatch_event("click")
-        tile.locator(TILE_MENU).wait_for(state="hidden")
+        action = self._timeouts.action_ms
+        self._live_page().locator("body").dispatch_event(
+            "click", timeout=_bounded(action, deadline)
+        )
+        tile.locator(TILE_MENU).wait_for(state="hidden", timeout=_bounded(action, deadline))
 
     # --- browser lifecycle ------------------------------------------------------------
 
@@ -803,6 +911,7 @@ class PlaywrightHorizonClient:
         context = self._context
         self._context = None
         self._page = None
+        self._confirmed = None
         self._websockets = []
         self._opened_desktop = None
         return context
@@ -825,7 +934,7 @@ class PlaywrightHorizonClient:
             answer = check()
             if answer is not None or time.monotonic() >= deadline:
                 return answer
-            self._live_page().wait_for_timeout(self._timeouts.poll_ms)
+            self._live_page().wait_for_timeout(min(self._timeouts.poll_ms, _remaining_ms(deadline)))
 
     # --- failures ---------------------------------------------------------------------
 
@@ -846,7 +955,7 @@ class PlaywrightHorizonClient:
     def _failure(self, reason: Reason) -> HorizonClientError:
         return HorizonClientError(reason, self._screenshot(self._run_kind))
 
-    def _screenshot(self, kind: RunKind) -> Path | None:
+    def _screenshot(self, kind: RunKind, *, deadline: float | None = None) -> Path | None:
         """A screenshot of the page, unless it is (or may be) the login page.
 
         Never raises: the screenshot is evidence, not a condition of the step, so a
@@ -863,8 +972,11 @@ class PlaywrightHorizonClient:
             if _route(page.url) not in _SCREENSHOT_ROUTES:
                 logger.warning("Horizon screenshot skipped: route outside allowlist")
                 return None
+            if page.locator(f"{USERNAME_FIELD}, {PASSWORD_FIELD}").count():
+                logger.warning("Horizon screenshot skipped: login controls present")
+                return None
             path = self._artifacts.screenshot_path(kind)
-            page.screenshot(path=path)
+            page.screenshot(path=path, timeout=_bounded(self._timeouts.action_ms, deadline))
         except (PlaywrightError, OSError) as error:
             _log_screenshot_failure(error)
             return None
@@ -874,6 +986,18 @@ class PlaywrightHorizonClient:
 def _log_screenshot_failure(error: BaseException) -> None:
     """Log a screenshot failure by the error's type, never by its message."""
     logger.warning("Horizon screenshot failed: %s", type(error).__name__)
+
+
+def _left(deadline: float) -> int:
+    """Refuse a new wait when there is less than one millisecond left. Zero disables timeouts."""
+    remaining = int((deadline - time.monotonic()) * 1000)
+    if remaining < 1:
+        raise PlaywrightTimeoutError("confirmation deadline elapsed")
+    return remaining
+
+
+def _bounded(limit_ms: int, deadline: float | None) -> int:
+    return limit_ms if deadline is None else min(limit_ms, _left(deadline))
 
 
 def _remaining_ms(deadline: float) -> int:

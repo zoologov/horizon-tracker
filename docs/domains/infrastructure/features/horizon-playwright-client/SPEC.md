@@ -25,11 +25,11 @@ needs it, and each `login` opens a fresh browser context on it.
 | Method | What it does | Reason on failure |
 |--------|--------------|-------------------|
 | `login()` | opens `#/home`, fills `#username` and `#password`, clicks `#loginButton`, then polls: `#/launchitems` means accepted, a visible `#okDialogBtn` means rejected | `PORTAL_UNREACHABLE` (the page does not load), `LOGIN_REJECTED`, `UNEXPECTED` (no verdict in time) |
-| `desktop_status(name)` | `CONNECTED` while this client holds that desktop open; otherwise opens the named tile's "…" menu, reads whether it offers Log Off, closes the menu; logs in first when no page is live | `DESKTOP_NOT_FOUND`, `UNEXPECTED`, or the reasons of `login()` when it logs in first |
+| `desktop_status(name)` | Returns `CONNECTED` for this client's open desktop. Otherwise it reads Log Off from the named tile. The immediate check-out read repeats that menu check under the same confirmation deadline. | `DESKTOP_NOT_FOUND`, `UNEXPECTED`, `LOGOFF_NOT_CONFIRMED` during confirmation, or the reasons of `login()` |
 | `open_desktop(name)` | clicks the tile's launch button, cancels the Fullscreen offer (`#cancelDialogBtn`), and once the desktop is open logs whether a WebSocket on a Blast path was seen; returns `None` and takes no success photograph | `DESKTOP_DID_NOT_OPEN` |
 | `capture_open_desktop()` | polls the largest canvas or video in `#canvas-container`: cancels a client dialog over it (never OK), takes an element screenshot, has the page decode that PNG onto a 32 by 32 grid, and saves the same PNG once at least 8 cells have `max(R, G, B) >= 24` and either the grid's luminance range or a cell's chroma reaches 24, with no dialog in the frame, bounded by `desktop_paint_ms` (60 s); a blank, uniformly gray, or dialog-covered timeout, a page closed or outside the screenshot allowlist, or a screenshot or decode error returns `None` (see "The check-in capture") | none: a missing photo never fails the step |
 | `disconnect()` | closes the browser context: the Blast connection goes with it, the Windows session keeps running | `UNEXPECTED` |
-| `log_off(name)` | checks that the tile still has a session and opens the desktop. Only during checkout, it grants the exact initial `Click OK to grant permission for full screen` permission once through the existing visible OK/Cancel controls, waits for both to hide, and restores painted surface focus before Windows input; a delayed offer is awaited by its visibility rather than an added input delay. Any other or later dialog keeps the Cancel-only behavior. It reuses an already-visible Windows Run dialog recognised by its measured remote frame/input geometry and contrasting border; otherwise it right-clicks Start at `(20,700)` and left-clicks Run at `(85,600)`, scaling both owner-desktop coordinates into the surface bounds. It waits 2 s and restores readiness/focus before replacing the field through Ctrl+A and paced `shutdown /l` typing, captures checkout evidence and restores readiness/focus again before pressing Enter once. Freshly loaded launch-items lists confirm the session is gone (see "Confirming a log off"). Answers with the success screenshot of that list, or `None` | `ALREADY_LOGGED_OFF`, `DESKTOP_DID_NOT_OPEN`, `LOGOFF_NOT_CONFIRMED`, `DESKTOP_NOT_FOUND`, or the reasons of `login()` when a reload lands on the login form |
+| `log_off(name)` | checks that the tile still has a session and opens the desktop. Only during checkout, it grants the exact initial `Click OK to grant permission for full screen` permission once through the existing visible OK/Cancel controls, waits for both to hide, and restores painted surface focus before Windows input; a delayed offer is awaited by its visibility rather than an added input delay. Any other or later dialog keeps the Cancel-only behavior. It reuses an already-visible Windows Run dialog recognised by its measured remote frame/input geometry and contrasting border; otherwise it right-clicks Start at `(20,700)` and left-clicks Run at `(85,600)`, scaling both owner-desktop coordinates into the surface bounds. It waits 2 s and restores readiness/focus before replacing the field through Ctrl+A and paced `shutdown /l` typing, captures checkout evidence and restores readiness/focus again before pressing Enter once. Freshly loaded launch-items lists confirm the session is gone (see "Confirming a log off"). Answers with the success screenshot of that list, or `None` | `ALREADY_LOGGED_OFF`, `DESKTOP_DID_NOT_OPEN`, `LOGOFF_NOT_CONFIRMED`, `DESKTOP_NOT_FOUND`, or the reasons of `login()` during recovery |
 | `client_bundles()` | GETs `<portal>/index.html` through Playwright's request API, opens no page and does not log in, returns the file names of its `<script src="*.js">` bundles | `PORTAL_UNREACHABLE` (no answer or a status other than 200), `UNEXPECTED` (no bundle named) |
 | `browser_version()` | starts headless Chrome at `chrome_path` as a browser of its own, reads its version, closes it; opens no context and no page | `UNEXPECTED` |
 
@@ -262,29 +262,60 @@ succeed for this exact permission; its Meta+R failure was unrelated. The checkou
 above removes the recurring initial offer at its source without changing morning Cancel
 behavior or the fresh-list recovery.
 
-The broker remains the confirmation authority:
+#### Confirming the broker result
 
-- every confirmation read reloads `#/launchitems`, so the tiles are built from a list
-  the broker sent, and reads the tile from that list. A client dialog on that fresh list,
-  including Fullscreen over a list that already says `No Running items`, is cancelled
-  through the same Cancel-only helper as the morning capture before the state read. Each
-  overflow click has a 1000 ms actionability bound within the remaining action budget. If
-  that click times out, the adapter requires the same helper to find a visible dialog and
-  waits for both existing dialog buttons to hide before retrying only the same read-only
-  menu opening. A timeout without a visible dialog is not retried. Only a visible Cancel is
-  clicked; OK is never accepted. An OK-only or otherwise uncleared dialog blocks the read.
-  The `No Running items` text never decides `NO_SESSION`; only the tile's unchanged
-  `canLogoff`-backed Log Off item does. A reload that lands on the login form logs in again
-  in a fresh context, which fetches the list as well;
-- the page is left on the last list fetched, so a `desktop_status()` after `log_off()`
-  (the check-out's second read) reads the broker's state too. The port contract is
-  unchanged;
-- a broker that has not ended the session by `logoff_confirm_ms` fails closed as
-  `LOGOFF_NOT_CONFIRMED`, with the existing safe failure screenshot.
+After the one Enter, `log_off` starts a monotonic deadline from `logoff_confirm_ms`
+(60 seconds by default). Each poll reloads `#/launchitems` before reading the tile.
+A route change alone can display the client's cached list. The adapter waits for the
+desktop route to change before reloading, because reloading `#/desktop` could start
+another Blast connection.
 
-Not measured on the live portal: whether a reload keeps the web session (the fallback
-covers both answers) and how long the broker takes to report `NO_SESSION` after Windows
-signs out. Only the VPS may perform the live `checkout --force` and attendance check.
+Until the adapter has used its one recovery login, the route, reload and list waits
+together get at most one third of the original budget per poll, capped by the time
+left. Keeping that allowance stable prevents a normal reload from triggering a new
+login just because earlier reads kept finding an active session. The initial wait
+reserves time for recovery if the desktop route stalls, the list never renders,
+the page closes or the web session expires. The adapter starts
+a fresh context, authenticates and waits for a tile. The old login form
+can still be visible while the browser renders the new route. It cannot establish
+a second expiry during that transition. A failed recovery list check takes no
+screenshot, even if the hash already says `#/launchitems`. Recovery sends no
+Windows input.
+An explicit refusal remains `LOGIN_REJECTED`. A second loss of the web session fails
+confirmation. A visible session leads to another poll while time remains.
+
+The adapter finds the tile by its launch button's title. It cancels a visible client
+dialog and waits for both buttons to hide. If a later dialog intercepts the overflow
+click, the adapter limits that click to 1,000 ms, cancels the dialog and repeats only
+the menu opening. A timeout without a visible client dialog propagates immediately.
+A dialog with only OK must disappear on its own. The adapter never accepts it.
+
+Only a present `#menu-item-logoff-btn` with the `hidden` attribute in the named
+desktop's menu establishes `NO_SESSION`. A different tile, missing item, closed
+connection or `No Running items` text cannot confirm sign-out. An absent target in
+a populated list raises `DESKTOP_NOT_FOUND`. An unreadable item, an obstruction
+or an active session at the deadline raises `LOGOFF_NOT_CONFIRMED`.
+
+The optional success screenshot gets at most one third of the time left after
+confirmation so a screenshot timeout leaves time for the required status check.
+The immediate `desktop_status(name)` reads that last list again with the same
+Cancel-only protection, deadline and login allowance. It reopens the menu to check
+the item, so a delayed dialog or changed session can affect the result. A subsequent
+application attempt starts with an ordinary login. The adapter leaves the application's
+retry and skip policy unchanged.
+
+The adapter caps navigation, form actions, polling, menu opening, attribute reads and
+menu dismissal by the time left. It checks the deadline again before accepting evidence.
+Browser context creation and teardown have no per-call timeout. A failure screenshot
+is best-effort after the verdict. This deadline bounds confirmation and cannot force
+the browser process to return on an exact wall-clock tick.
+
+Diagnostic entries contain `phase`, `elapsed_ms` since Enter and `outcome`. Look for
+`route`, `reload`, `list` or `login` failures before the menu read. A `logoff_item`
+failure describes the control read. A `broker` or `status` entry reports `active`
+or `confirmed`. Logs omit the desktop name, URLs, credentials and raw exception text.
+The historical timeouts did not identify the failing operation. Only a controlled
+VPS run and the owner's attendance record can establish the live result.
 
 ### Success screenshots
 
@@ -306,8 +337,11 @@ same pair of routes, read when the shot is taken, so a page on `#/home` is not
 photographed and the answer is `None`. A missing page logs
 `Horizon screenshot skipped: no page`. A closed page logs
 `Horizon screenshot skipped: page closed`. A route outside the allowlist logs
-`Horizon screenshot skipped: route outside allowlist`. These skip reasons contain no URL
-or page content. A Playwright error or a disk error (an `OSError`, for instance from
+`Horizon screenshot skipped: route outside allowlist`. After checking the route,
+the adapter also checks for the username and password controls. Either control on
+the page produces `Horizon screenshot skipped: login controls present`. If the
+adapter cannot inspect the page, it takes no screenshot. These diagnostics contain
+no URL or page content. A Playwright error or a disk error (an `OSError`, for instance from
 writing the file) while taking that screenshot is logged as
 `Horizon screenshot failed: <Type>` and answers `None`. The step still succeeds. A
 failure screenshot is named by the `run_kind` the client was built with. Because the
@@ -430,6 +464,8 @@ succeeded therefore does not exit 1 on the way out.
   Ctrl+A and typing `shutdown /l` with 50 ms between keys. It captures checkout evidence,
   restores readiness/focus again after that asynchronous screenshot, and then sends exactly
   one Enter. It never sends Meta+R.
+- Each confirmation shares one clock and at most one fresh login across all reads.
+  A broker result received after the deadline cannot establish sign-out.
 - A missing photograph never changes a step's verdict. `open_desktop` returns `None`
   and takes no success photograph. `capture_open_desktop` and `log_off` answer `None`
   when the photograph cannot be taken.
@@ -542,7 +578,16 @@ less than a sample needs. Every case the capture rule refuses returns `None` and
 file. The sign-out tests prove that a black desktop receives no Windows input and that a
 desktop painted later receives it only after the paint.
 
-Seven acceptance scenarios drive this adapter on the fixture portal. Two run through the
+The scripted checks in `tests/unit/infrastructure/test_horizon_playwright.py`
+use a controlled clock and Playwright page doubles. They exercise timeout caps,
+redaction, late evidence, repeated session loss, a stalled login, a slow route
+transition, a screenshot timeout and loss of the page before the public status read.
+Privacy controls reject a recovery page whose tile never renders or whose login form
+persists, and withhold screenshots if the credential check itself fails.
+Browser integrations exercise a desktop route that never changes, an explicit
+recovery refusal, a list containing only a different desktop and a late dialog.
+
+Nine acceptance scenarios drive this adapter on the fixture portal. Two run through the
 check-in to the message the owner gets
 (`tests/acceptance/features/client_dialog_in_the_photo.feature`):
 
@@ -550,13 +595,19 @@ check-in to the message the owner gets
 - `A client dialog that cannot be dismissed leaves the check-in a text success`
 
 Five scenarios in `tests/acceptance/features/windows_sign_out.feature` drive the evening
-adapter directly:
+adapter directly.
 
 - `Windows Win+X sign-out is confirmed by a fresh broker list`
 - `An already-open Windows Run dialog is reused without Win+X`
 - `Fullscreen intercepting a fresh-list menu click is cancelled before retry`
 - `Fullscreen arising in Run input gaps is cancelled before Windows input`
 - `Checkout grants a delayed initial Fullscreen permission once before Windows input`
+
+Two more scenarios in the same feature run `EveningCheckout` with a single application
+attempt. The fixture can stall a list until teardown or omit the target's logoff item.
+
+- `A fresh login confirms Windows sign-out within the first check-out attempt after a list timeout`
+- `An inconclusive broker read never confirms sign-out`
 
 The check-in scenarios read the photo with `tests/support/photo.py`, which
 decodes the PNG in a browser page. Every scenario in the other features runs on a fake

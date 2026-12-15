@@ -1,6 +1,7 @@
 """Windows Win+X sign-out through the real adapter on the local HTML Access fixture."""
 
 from collections.abc import Iterator
+from datetime import UTC, datetime, time, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -9,14 +10,19 @@ from playwright.sync_api import Locator, Page
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 from pytest_bdd import given, parsers, scenarios, then, when
 
-from horizon_tracker.domain.schedule import RunKind
+from horizon_tracker.application.checkout import EveningCheckout
+from horizon_tracker.application.windowed_run import WindowedRun
+from horizon_tracker.domain.report import Outcome, Reason, RunReport
+from horizon_tracker.domain.schedule import RetryPolicy, RunKind, Window
 from horizon_tracker.infrastructure.horizon_playwright import PlaywrightHorizonClient
+from tests.support.fakes import FakeAbsenceStore, FakeCalendar, FakeClock, FakeNotifier
 from tests.support.htmlaccess_portal import (
     FAST,
     FRESH_LIST_CLICK_INTERCEPT_DELAY_MS,
     FRESH_LIST_DIALOG_DELAY_MS,
     INITIAL_FULLSCREEN_DELAY_MS,
     PASSWORD,
+    STALL_RECOVERY_TIMEOUTS,
     USERNAME,
     Portal,
     RecordingArtifacts,
@@ -50,7 +56,7 @@ def windows_client(
         chrome_path=chrome_for_tests(),
         artifacts=artifacts,
         run_kind=RunKind.CHECKOUT,
-        timeouts=FAST,
+        timeouts=STALL_RECOVERY_TIMEOUTS if fixture_portal.state.stall_first_fresh_list else FAST,
     )
     real_wait = Page.wait_for_timeout
     real_screenshot = Page.screenshot
@@ -239,3 +245,51 @@ def no_kill_session(fixture_portal: Portal) -> None:
 @then("the desktop has no session on the fixture broker")
 def no_session(fixture_portal: Portal) -> None:
     assert fixture_portal.state.session == "none"
+
+
+@given("the broker stalls the first fresh list after Windows sign-out")
+def stall_first_list(fixture_portal: Portal) -> None:
+    fixture_portal.state.stall_first_fresh_list = True
+
+
+@given("the named desktop lacks a logoff item after Windows sign-out")
+def missing_control(fixture_portal: Portal) -> None:
+    fixture_portal.state.omit_logoff_after_sign_out = True
+
+
+@when(
+    parsers.parse('the evening service has one check-out attempt for "{desktop}"'),
+    target_fixture="checkout_report",
+)
+def one_checkout_attempt(windows_client: PlaywrightHorizonClient, desktop: str) -> RunReport:
+    clock = FakeClock(datetime(2026, 12, 15, 17, tzinfo=UTC))
+    notifier = FakeNotifier()
+    runner = WindowedRun(
+        calendar=FakeCalendar(True),
+        clock=clock,
+        notifier=notifier,
+        window=Window(start=time(17), end=time(17, 5)),
+        policy=RetryPolicy(max_attempts=1, backoff=timedelta(seconds=20)),
+        absences=FakeAbsenceStore(),
+    )
+    report = EveningCheckout(windows_client, clock, runner, desktop).run()
+    assert notifier.sent == [report]
+    return report
+
+
+@then("the check-out succeeds after one recovery login")
+def recovered(fixture_portal: Portal, checkout_report: RunReport) -> None:
+    assert checkout_report.outcome is Outcome.SUCCEEDED
+    events = fixture_portal.state.events
+    assert events.count("blast-open") == 1
+    assert events.count("login-accepted") == 2
+    assert events.index("fresh-list-stalled") < events.index(
+        "login-accepted", events.index("blast-open")
+    )
+
+
+@then("the check-out fails without broker confirmation")
+def unconfirmed(fixture_portal: Portal, checkout_report: RunReport) -> None:
+    assert checkout_report.outcome is Outcome.FAILED
+    assert checkout_report.reason is Reason.LOGOFF_NOT_CONFIRMED
+    assert fixture_portal.state.events.count("blast-open") == 1

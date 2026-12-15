@@ -13,10 +13,9 @@ file, so the graph has no sourceless node.
 
 ### Purpose
 
-Every run sends one report to the owner's chat as the notification bot whose token the
-service holds, and the owner writes absences to the same bot. The Bot API is how that
-report leaves the host and how the owner's messages reach it. `telegram-notifier` sends
-the reports, and `telegram-bot` reads the owner's messages and replies to them.
+The notifier posts run reports to the owner's chat. The owner writes absence commands
+to the same bot. The command transport reads those commands and posts replies. The two
+clients use different delivery policies.
 
 ### Contracts
 
@@ -24,29 +23,34 @@ Three contracts, one per method, each declared from both ends in `landscape.yml`
 portal's map shows each as a dependency with a presence verdict. `sendMessage` has two
 consumers, `telegram-notifier` and `telegram-bot`.
 
-Common to both:
+Both consumers use `POST https://api.telegram.org/bot<token>/<method>`. The bot token
+(`TELEGRAM_BOT_TOKEN`) is part of the URL. The notifier posts form fields including
+`chat_id` (`TELEGRAM_CHAT_ID`). The command transport posts a JSON object.
 
-- **URL.** `POST https://api.telegram.org/bot<token>/<method>`. The token
-  (`TELEGRAM_BOT_TOKEN`, `<bot id>:<secret>`) sits in the path of every URL, so the
-  notifier never logs a URL and masks the token as `<token>` in httpx's own log lines and
-  in every error it logs.
-- **Body.** The notifier posts a form with `chat_id` (`TELEGRAM_CHAT_ID`) and the
-  method's own fields. The bot transport posts a JSON object.
-- **Timeout.** 20 seconds, so a hung API cannot hold the run, except `getUpdates`, which
-  waits 45 seconds for the Bot API's 30-second hold.
-- **Answer.** For the notifier: status 200 is delivered. A status other than 200 is logged with the API's
-  `description` field (or `(no description)`). A network error has no response, so it is
-  logged by the error's type and its redacted message. Either answers `False` and is never
-  raised, so a run never fails on its notification. For the bot transport, a status other
-  than 200 is logged by status with the redacted `description`, a network error by its
-  type only, and either is raised as `BotTransportError` to the bot loop.
+**Run reports.** The [notifier](../../infrastructure/features/telegram-notifier/SPEC.md)
+gives `sendPhoto` and `sendMessage` one shared 90-second budget. Each method permits two
+attempts, with a one-second pause only after a failed connection (`ConnectError` or
+`ConnectTimeout`). HTTPX phase timeouts are capped at 20 seconds and the time remaining.
+The budget limits new submissions. An in-flight request can finish later.
+
+The notifier accepts HTTP 200 with boolean `ok=true` as delivered. HTTP 200 or 4xx with
+boolean `ok=false` is an explicit refusal. Other replies, including malformed responses,
+redirects and 5xx, leave delivery uncertain. A write failure or a lost response also
+stops delivery because the chat may already contain the report. The notifier records
+one outcome with attempt counts and a status or error class. Neither the report nor
+the URL, server description or exception text enters that record.
+
+**Bot commands.** The transport uses 20 seconds for replies and 45 seconds for the
+30-second `getUpdates` hold. It records a non-200 status with the redacted description
+and a network failure by type. Both raise `BotTransportError` to the bot loop.
 
 #### `http:telegram-sendPhoto` — telegram-bot-api → telegram-notifier
 
 - **Fields.** `chat_id`, `caption` (the rendered report) and a multipart file `photo`:
   the run's screenshot, a PNG, under its own file name.
-- **When.** A report that carries a screenshot. A screenshot that cannot be read, or a
-  `sendPhoto` that is refused, falls back to `sendMessage` with the same text.
+- **When.** A report with a readable screenshot. An unreadable file, an explicit photo
+  refusal or two failed photo connections allow `sendMessage` with the same text if
+  time remains. Uncertain photo delivery ends the report immediately.
 - **The caption limit.** The Bot API accepts a caption of up to 1024 characters. The
   notifier does not truncate: the report is at most four short lines from a closed
   message catalogue, far under the limit, and a caption the API refused would fall back
@@ -56,9 +60,9 @@ Common to both:
 
 - **Fields.** `chat_id` and `text`: the rendered report from the notifier, the reply from
   the bot transport.
-- **When.** For the notifier, a report without a screenshot, and every fallback from
-  `sendPhoto`. A refused `sendMessage` is logged and the report is lost. Nothing retries
-  it. For the bot transport, one reply per owner's command, to the chat it came from.
+- **When.** The notifier sends reports without screenshots and the text fallbacks
+  described above. It never retries a refused `sendMessage`. The command transport
+  sends one reply per owner's command to the originating chat.
 
 #### `http:telegram-getUpdates` — telegram-bot-api → telegram-bot
 

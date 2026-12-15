@@ -48,6 +48,7 @@ from tests.support.htmlaccess_portal import (
     INITIAL_FULLSCREEN_DELAY_MS,
     PASSWORD,
     QUOTED_DESKTOP,
+    STALL_RECOVERY_TIMEOUTS,
     USERNAME,
     Portal,
     RecordingArtifacts,
@@ -735,9 +736,9 @@ def test_log_off_retries_the_fresh_tile_menu_after_fullscreen_blocks_its_click(
     real_dialog_check = client._dialog_in_the_way
     real_click = Locator.click
 
-    def reload_fresh_list() -> None:
+    def reload_fresh_list(check: horizon_playwright._Confirmation, deadline: float) -> None:
         nonlocal fresh_list_reloaded
-        real_reload()
+        real_reload(check, deadline)
         fresh_list_reloaded = True
 
     def observe_first_dialog_check(observed_page: Page, deadline: float) -> bool:
@@ -1136,6 +1137,94 @@ def test_a_log_off_is_confirmed_through_a_fresh_login_when_a_reload_ends_the_web
     assert "windows-sign-out" in portal.state.events
     assert portal.state.events.count("login-accepted") == 2
     assert client.desktop_status(DESKTOP).state is SessionState.NO_SESSION
+
+
+def test_a_stalled_desktop_route_recovers_without_reloading_blast(
+    make_client: Callable[..., PlaywrightHorizonClient],
+    portal: Portal,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    portal.state.session = "disconnected"
+    portal.state.paint_desktop = "rgb(0, 120, 215)"
+    portal.state.keep_desktop_route = True
+    client = make_client(run_kind=RunKind.CHECKOUT, timeouts=STALL_RECOVERY_TIMEOUTS)
+    client.login()
+
+    with caplog.at_level(logging.INFO):
+        client.log_off(DESKTOP)
+        assert client.desktop_status(DESKTOP).state is SessionState.NO_SESSION
+
+    assert portal.state.events.count("blast-open") == 1
+    assert portal.state.events.count("windows-sign-out") == 1
+    assert portal.state.events.count("login-accepted") == 2
+    assert "phase=route" in caplog.text
+    assert "phase=status" in caplog.text
+    assert "kill-session" not in portal.state.events
+
+
+def test_a_refused_confirmation_login_stops_without_a_login_screenshot(
+    make_client: Callable[..., PlaywrightHorizonClient], portal: Portal, photographed: list[str]
+) -> None:
+    portal.state.session = "disconnected"
+    portal.state.paint_desktop = "rgb(0, 120, 215)"
+    portal.state.login_survives_reload = False
+    portal.state.reject_recovery_login = True
+    client = make_client(run_kind=RunKind.CHECKOUT)
+    client.login()
+
+    error = fails_with(Reason.LOGIN_REJECTED, lambda: client.log_off(DESKTOP))
+
+    assert error.screenshot is None
+    assert set(photographed) == {"#/desktop"}
+    assert portal.state.events.count("login-accepted") == 1
+    assert portal.state.events.count("login-rejected") == 1
+    assert portal.state.events.count("windows-sign-out") == 1
+
+
+def test_a_different_tile_without_a_session_cannot_confirm_sign_out(
+    make_client: Callable[..., PlaywrightHorizonClient], portal: Portal
+) -> None:
+    portal.state.session = "disconnected"
+    portal.state.paint_desktop = "rgb(0, 120, 215)"
+    client = make_client(run_kind=RunKind.CHECKOUT)
+    client.login()
+    assert client.desktop_status(DESKTOP).state is SessionState.DISCONNECTED
+    page = client._page
+    assert page is not None
+    page.route(
+        "**/fixture/launch-items",
+        lambda route: route.fulfill(json=[{"id": "other", "name": "Other", "session": "none"}]),
+    )
+
+    fails_with(Reason.DESKTOP_NOT_FOUND, lambda: client.log_off(DESKTOP))
+
+    assert portal.state.events.count("windows-sign-out") == 1
+    assert portal.state.events.count("login-accepted") == 1
+
+
+def test_the_status_read_after_log_off_cancels_a_late_client_dialog(
+    make_client: Callable[..., PlaywrightHorizonClient], portal: Portal
+) -> None:
+    portal.state.session = "disconnected"
+    portal.state.paint_desktop = "rgb(0, 120, 215)"
+    client = make_client(run_kind=RunKind.CHECKOUT)
+    client.login()
+    client.log_off(DESKTOP)
+    page = client._page
+    assert page is not None
+    page.evaluate(
+        """() => {
+            document.querySelector('#logoffDialog').hidden = false;
+            document.querySelector('#cancelDialogBtn').onclick = () => { window.cancelled = true; };
+            document.querySelector('#okDialogBtn').onclick = () => { window.accepted = true; };
+        }"""
+    )
+
+    assert client.desktop_status(DESKTOP).state is SessionState.NO_SESSION
+
+    assert page.evaluate("window.cancelled && !window.accepted")
+    assert portal.state.events.count("windows-sign-out") == 1
+    assert portal.state.events.count("login-accepted") == 1
 
 
 def test_a_desktop_that_never_becomes_ready_receives_no_windows_input(
