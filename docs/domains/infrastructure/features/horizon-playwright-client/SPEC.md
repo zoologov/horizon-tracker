@@ -26,7 +26,7 @@ needs it, and each `login` opens a fresh browser context on it.
 |--------|--------------|-------------------|
 | `login()` | opens `#/home`, fills `#username` and `#password`, clicks `#loginButton`, then polls: `#/launchitems` means accepted, a visible `#okDialogBtn` means rejected | `PORTAL_UNREACHABLE` (the page does not load), `LOGIN_REJECTED`, `UNEXPECTED` (no verdict in time) |
 | `desktop_status(name)` | Returns `CONNECTED` for this client's open desktop. Otherwise it reads Log Off from the named tile. The immediate check-out read repeats that menu check under the same confirmation deadline. | `DESKTOP_NOT_FOUND`, `UNEXPECTED`, `LOGOFF_NOT_CONFIRMED` during confirmation, or the reasons of `login()` |
-| `open_desktop(name)` | clicks the tile's launch button, cancels the Fullscreen offer (`#cancelDialogBtn`), and once the desktop is open logs whether a WebSocket on a Blast path was seen; returns `None` and takes no success photograph | `DESKTOP_DID_NOT_OPEN` |
+| `open_desktop(name)` | Launches the tile. Morning uses Cancel only. During `log_off`, the initial offer can qualify for a single grant. Logs whether a Blast WebSocket was seen, takes no success photograph and returns `None`. | `DESKTOP_DID_NOT_OPEN` |
 | `capture_open_desktop()` | polls the largest canvas or video in `#canvas-container`: cancels a client dialog over it (never OK), takes an element screenshot, has the page decode that PNG onto a 32 by 32 grid, and saves the same PNG once at least 8 cells have `max(R, G, B) >= 24` and either the grid's luminance range or a cell's chroma reaches 24, with no dialog in the frame, bounded by `desktop_paint_ms` (60 s); a blank, uniformly gray, or dialog-covered timeout, a page closed or outside the screenshot allowlist, or a screenshot or decode error returns `None` (see "The check-in capture") | none: a missing photo never fails the step |
 | `disconnect()` | closes the browser context: the Blast connection goes with it, the Windows session keeps running | `UNEXPECTED` |
 | `log_off(name)` | Opens a desktop with an existing session. It can accept one exact initial Fullscreen permission, guards every input, signs out through Windows Run and checks the named tile on a fresh list. See “Confirming a log off” below. Returns the list screenshot or `None`. | `ALREADY_LOGGED_OFF`, `DESKTOP_DID_NOT_OPEN`, `LOGOFF_NOT_CONFIRMED`, `DESKTOP_NOT_FOUND`, or the reasons of `login()` during recovery |
@@ -105,7 +105,7 @@ capture: the largest remote surface must be painted and no client dialog may be 
 This wait is bounded by `desktop_paint_ms` and saves no artifact. A desktop that never
 becomes ready receives no further Windows input and fails as `LOGOFF_NOT_CONFIRMED`.
 
-Checkout can grant Fullscreen once, before Windows input, on `#/desktop`. A single
+Each checkout attempt can grant Fullscreen once before Windows input on `#/desktop`. A single
 visible `.modal-content` must contain separate visible elements for the title
 `Fullscreen` and the sentence `Click OK to grant permission for full screen.`
 The final period is optional. The adapter checks each button label separately.
@@ -116,8 +116,9 @@ Recognition works without `#dialogMessage` and without a specific heading class.
 
 The adapter checks the page for exactly one visible `#okDialogBtn` and one visible
 `#cancelDialogBtn`. Both must belong to that modal, bear the expected labels, be
-enabled and have unobstructed centres. The check and activation of that same OK
-element run in one synchronous browser task. Only a boolean leaves the browser.
+enabled and have unobstructed centres. The labels must read `OK` and `Cancel`.
+The check and activation of that same OK element run in one synchronous browser task.
+Only a boolean leaves the browser.
 A replacement dialog cannot inherit an earlier decision to grant permission.
 
 If the desktop opens before the offer, the adapter waits up to `action_ms` for
@@ -293,12 +294,17 @@ succeed for this exact permission; its Meta+R failure was unrelated. The checkou
 above removes the recurring initial offer at its source without changing morning Cancel
 behavior or the fresh-list recovery.
 
-**Staged evidence from d158cf1.** All three attempts opened the desktop and timed
-out before logging a broker confirmation phase. The owner confirmed the Fullscreen
-title, sentence ending in a period and both buttons on the failure image. An image
-cannot establish the element IDs or structure of the live DOM. The local fixture
-reproduced a timeout with a missing message ID and also exposed grants with an
-incorrect or absent title. A new staged check requires separate approval.
+**Staged evidence from d158cf1.** Login and check-in succeeded. All three checkout
+attempts opened the desktop and timed out without a `Horizon sign-out` phase record.
+The final view still showed Fullscreen, the sentence ending in a period and both
+buttons. The check-in photo arrived on the first send. The checkout photo arrived
+after one connection retry.
+
+This evidence leaves the live element IDs, the exact operation that stalled and
+delivery of Enter to Windows unknown. The local fixture reproduced a timeout with
+a missing message ID and exposed grants with an incorrect or absent title. The
+revised checks have only been exercised offline. A
+[new staged check](../../../../guides/deployment.md) requires separate approval.
 
 #### Confirming the broker result
 
@@ -308,11 +314,13 @@ remains open, it checks whether the guard allowed Enter. An explicit refusal
 ends the attempt, even if the page then closes. A Playwright error on the same
 live desktop also ends the attempt.
 
-If the document disappears during this final check, the adapter verifies that
-the page closed or left `#/desktop`. It then logs `Horizon desktop left during
-Enter check` and continues with read-only broker verification. The time spent
-checking the guard counts against the original deadline. The same single login
-allowance applies, and Windows receives no more input in this attempt.
+If the page has already closed or left `#/desktop` when Enter returns, the adapter
+proceeds directly to read-only broker verification. If the guard check itself raises
+a Playwright error, the adapter checks the page again. Only a closed page or a route
+change permits it to continue and log `Horizon desktop left during Enter check`.
+The time spent checking the guard counts against the original deadline. The same
+single login allowance applies. The adapter sends no further Windows input in this
+attempt.
 
 Each poll reads a fresh list from a reload of
 `#/launchitems` or a recovery login. A route change alone can display the client's

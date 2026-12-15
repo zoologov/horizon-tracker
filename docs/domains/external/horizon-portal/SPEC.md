@@ -87,26 +87,25 @@ never a broker document's content.
   Fullscreen in a dialog. Morning check-in cancels it. Checkout may grant only a
   single initial offer with the visible title `Fullscreen` and the exact visible
   sentence `Click OK to grant permission for full screen.` after normalizing whitespace.
-  The final period is optional. Both unique visible buttons must be in the same
-  visible modal. The adapter checks and activates OK atomically without requiring a
-  message ID. It waits for all visible modal content and controls to hide. The
-  client may leave hidden copies in the document. The desktop counts
-  as open once a canvas inside `#canvas-container` has a non-zero size, within 90 s, and
-  otherwise the result is `DESKTOP_DID_NOT_OPEN`.
+  The final period is optional. Exactly one visible `.modal-content` must contain
+  the unique visible `#okDialogBtn` and `#cancelDialogBtn` controls, labelled `OK` and
+  `Cancel`. Both must be enabled and unobstructed at their centres. The adapter checks
+  and activates that same OK button in one browser task without requiring a message ID.
+  It waits for all visible modal content and controls to hide. Hidden copies can remain.
+  The desktop counts as open once a canvas in `#canvas-container` has a non-zero
+  size. A 90-second timeout yields `DESKTOP_DID_NOT_OPEN`.
 - **The WebSocket.** The Blast session is a WebSocket on a path that starts with `/r/` or
   `/d/`. The adapter records it and logs whether one was seen. It is not a verdict.
 - **The hold and the disconnect.** The check-in holds the open desktop for
   `HT_HOLD_SECONDS` (120 s by default) so Windows completes its logon, then closes the
   browser context. Closing it closes the WebSocket: that is the quiet disconnect, and the
   Windows session lives on until the evening's sign-out.
-- **Windows sign-out.** The evening opens the desktop and grants only the exact initial
-  Fullscreen permission once. If that offer arrives after the painted desktop, the adapter
-  waits up to the action timeout for a visible modal or either button. An absent or
-  vanished offer consumes the grant opportunity. Visible client modals must clear
-  before the adapter restores focus to a painted surface and sends Windows input.
-  Other dialog text and every later offer remain Cancel-only. The adapter guards every action with painted/dialog-free readiness and
-  restored surface focus. It reuses an existing Windows
-  Run dialog recognised between HTML Access dialog guards by title/body/input geometry
+- **Windows sign-out.** If the desktop opens first, checkout waits up to the action
+  timeout for a visible modal or either button. An absent, vanished or unrecognised
+  offer consumes the only grant opportunity in that attempt. Other dialogs and later
+  offers remain Cancel-only. Visible client modals must clear before the adapter
+  restores focus to a painted surface and sends Windows input. It reuses an existing
+  Windows Run dialog recognised between HTML Access dialog guards by title/body/input geometry
   measured from the v1.1.6 production frame. Its contrasting input border can be dark or
   chromatic, including the focused field's one-pixel blue borders, which are sampled on
   every row. Otherwise the adapter right-clicks Start at `(20,700)` and left-clicks Run at
@@ -117,9 +116,11 @@ never a broker document's content.
   Interruption during selection or typing prevents Enter. After a complete sequence
   the adapter rechecks readiness before and after the evidence screenshot. It
   permits one Enter only if the surface remains the safe target at dispatch.
-  This asks Windows to end its own session. The adapter sends no Meta+R or tile-menu
-  `kill-session` request; the broker's fresh launch-items list remains the confirmation
-  authority. A Fullscreen dialog on that fresh list is cancelled (Cancel, never OK), even
+  A closed page or a route change after dispatch allows read-only broker verification
+  under the original deadline. An explicitly blocked Enter ends the attempt. Only the
+  fresh broker list can confirm sign-out. The adapter sends no Meta+R or tile-menu
+  `kill-session` request.
+- **Fresh list.** A Fullscreen dialog on that list is cancelled (Cancel, never OK), even
   when the list already says `No Running items`. The existing morning Cancel-only helper
   runs before the state read. Each overflow click has a 1000 ms actionability bound within
   the existing action budget. If Fullscreen intercepts that click, its specific Playwright

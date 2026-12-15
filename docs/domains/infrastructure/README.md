@@ -38,13 +38,13 @@ Each feature has a `SPEC.md` (Purpose, How it works, Invariants, API, Testing):
   It may grant the initial offer once even without a message ID. Morning and later
   dialogs remain Cancel-only. Hidden copies do not prevent dismissal. A temporary
   browser guard blocks Enter after interrupted command input or a change of target.
-  If the page closes or leaves the desktop during the final guard check after Enter,
-  the adapter continues broker verification within the original deadline.
-  Confirmation requires the named tile and a present, hidden Log Off item. A status
-  read closes any menu still visible on that tile before reopening it. Losing the
-  page or session during a read or between polls allows one recovery login across
-  all confirmation steps. The adapter then checks the fresh list without repeating
-  Windows input.
+  An explicitly blocked Enter ends the attempt. If page loss or navigation prevents
+  the final guard read after Enter, the adapter can still check the broker within
+  the original deadline. Confirmation requires the named tile and a present, hidden
+  Log Off item. An ordinary status read closes any menu still visible on that tile
+  before reopening it. Losing the page or session during a read or between polls
+  allows one recovery login across all confirmation steps. The adapter then checks
+  the fresh list without repeating Windows input.
 - **[isdayoff.ru calendar](features/isdayoff-calendar/SPEC.md)** — `isdayoff.py`: the
   day code turned into `True`, `False` or `None`.
 - **[Telegram notifier](features/telegram-notifier/SPEC.md)** — `telegram.py` shares one

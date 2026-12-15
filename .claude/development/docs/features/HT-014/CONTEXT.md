@@ -137,8 +137,10 @@ The tester verified the post-dispatch transition with sixteen independent probes
 
 Re-review ht-6rq found no blockers after verifying the post-dispatch page loss fix. The outcome of the earlier real trial remains a failure until a separately authorised trial of this correction proves otherwise.
 
+The documentation handover covers the permission grant, client dismissal, post-Enter loss and broker verdict as distinct observations. The owner-approved d158cf1 live trial failed. The corrected version is local and requires a separate authorised trial.
+
 ## Current Phase
 
 - **Phase:** Review
-- **Current bead:** ht-5u2 — document the Fullscreen and input safeguards
+- **Current bead:** ht-51k — await authorised staged verification of the correction
 - **Blockers:** No dependency blockers. Live validation requires a separate owner decision.

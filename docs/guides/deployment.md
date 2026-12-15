@@ -495,11 +495,13 @@ code, configuration, absence store, bot and timers unchanged.
 1. Confirm that the owner is ready to end the Windows session. Have the owner verify
    the Windows logon after check-in and the logoff after check-out in the attendance
    record. Record the two run outcomes and exit codes.
-2. In the checkout log, look for one `Horizon desktop open` entry, then
-   `phase=broker` and `phase=status`, each with `outcome=confirmed`, followed by
-   `checkout run succeeded`. An active broker poll or a recovery login can occur
-   within that attempt. An earlier failed attempt, a final status of `active` or
-   an `already_logged_off` skip rules out first-attempt confirmation.
+2. Record the initial Fullscreen decision (section 6.1). It may appear before or
+   after `Horizon desktop open`. For successful checkout on the first attempt, look
+   for one desktop opening, then `phase=broker` and `phase=status`, each with
+   `outcome=confirmed`, followed by `checkout run succeeded`. An active broker poll
+   or a recovery login can occur within that attempt. An earlier failed attempt,
+   a final status of `active` or an `already_logged_off` skip rules out first-attempt
+   confirmation.
 3. Compare each Telegram outcome with the owner's receipt of one matching report.
    Record counts and whether the photo or text arrived. A missing reply can leave
    the sender uncertain even if the owner received the message.
@@ -607,6 +609,28 @@ After investigating a `failed` unit: `sudo systemctl reset-failed horizon-checki
 Check the revision first. The following records describe the candidate and can be
 absent on older releases. Manual runs use their own output file (section 4.2).
 
+**Checkout before broker confirmation**
+
+Only the initial dialog in a checkout attempt can receive OK, and only for Fullscreen.
+The [portal contract](../domains/external/horizon-portal/SPEC.md) specifies the exact
+title, sentence and controls.
+Morning and later offers remain Cancel-only. An unresolved modal blocks desktop input.
+
+| Log entry | Interpretation |
+|---|---|
+| `Horizon initial Fullscreen offer absent` | The wait expired without a visible offer. The opportunity to grant it has ended. |
+| `Horizon initial Fullscreen permission not granted` | The offer failed validation or the decision ran out of time. |
+| `Horizon Fullscreen permission granted for checkout` | The client activated OK. It still has to wait for the dialog to clear. |
+| `Horizon checkout input interrupted` | The command or its dispatch failed a safety check. The attempt stops. |
+| `Horizon desktop left during Enter check` | The final guard read failed after navigation or page closure. Check the broker result. |
+
+If checkout times out without any `Horizon sign-out` entries, record the last marker
+and the failure reason. The missing entries leave the exact stalled operation and
+delivery of Enter to Windows unknown. Check the Windows record before considering
+a new cycle. Keep the dialog checks in place and follow section 4.5 for a staged run.
+
+**Run and report outcomes**
+
 - **Windows.** `Horizon sign-out` entries give `phase`, `elapsed_ms` since Enter and
   `outcome`. The [adapter](../domains/infrastructure/features/horizon-playwright-client/SPEC.md)
   allows 60 seconds by default for confirmation, including at most one recovery login.
@@ -621,8 +645,8 @@ absent on older releases. Manual runs use their own output file (section 4.2).
   no new request after the shared 90-second budget. A request in progress may run longer.
   A connection error alone cannot identify a network cause.
 - **Privacy.** Share only these fields and the run outcome, reason and exit code.
-  Keep raw logs, screenshots, URLs, credentials, chat IDs, report contents and
-  exception text private.
+  Keep raw logs, screenshots, dialog text, keystrokes, URLs, credentials, chat IDs,
+  report contents and exception text private.
 
 | Telegram outcome | Meaning for the operator |
 |---|---|
