@@ -106,7 +106,9 @@ never a broker document's content.
   offers remain Cancel-only. Visible client modals must clear before the adapter
   restores focus to a painted surface and sends Windows input. It reuses an existing
   Windows Run dialog recognised between HTML Access dialog guards by title/body/input geometry
-  measured from the v1.1.6 production frame. Its contrasting input border can be dark or
+  measured from the production frame captured on 2026-11-25. The
+  [adapter specification](../../infrastructure/features/horizon-playwright-client/SPEC.md)
+  records the measurements. The input border can be dark or
   chromatic, including the focused field's one-pixel blue borders, which are sampled on
   every row. Otherwise the adapter right-clicks Start at `(20,700)` and left-clicks Run at
   `(85,600)`, scaling both owner-desktop points into the surface bounds.

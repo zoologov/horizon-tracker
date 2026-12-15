@@ -9,6 +9,34 @@ version number promises, and which change raises which part of it, is stated in
 
 ## [Unreleased]
 
+## [1.1.7] - 2026-12-15
+
+This patch fixes evening Windows sign-out and Telegram report delivery while keeping
+the CLI, settings and deployment contract unchanged.
+
+### Added
+
+- Operators can install optional host checks and encrypted backups of the absence
+  book using the instructions in `deploy/ops`. These tools are installed separately.
+
+### Changed
+
+- The release workflow retries the read-only SSH preflight on transport failures,
+  reuses the verified connection and can use a verified commit already on the host
+  when GitHub is unreachable. The public deployment summary omits absence details.
+
+### Fixed
+
+- Evening check-out recognises the initial Fullscreen prompt even when its message
+  has no ID or ends in a period. It verifies dismissal and keyboard focus before
+  sending Windows input. Later prompts are cancelled.
+- If the portal stops responding after Enter, check-out can sign in to the portal
+  once more to read a fresh session list within the 60-second confirmation window.
+  This recovery does not reopen the desktop or repeat the sign-out command.
+- Telegram reports retry once per method on connection failures before transmission.
+  An unsent photo can fall back to text. If delivery is uncertain, the notifier stops
+  to avoid duplicates and records the outcome without logging the report.
+
 ## [1.1.6] - 2026-11-25
 
 `1.1.6` is a patch: it reuses an already-open Windows Run dialog during evening check-out,
@@ -195,7 +223,8 @@ variables and the deploy contract) is already in use.
   Dependabot proposes the updates weekly.
 - **One version source.** `horizon --version` prints the version `pyproject.toml` declares.
 
-[Unreleased]: https://github.com/zoologov/horizon-tracker/compare/v1.1.6...HEAD
+[Unreleased]: https://github.com/zoologov/horizon-tracker/compare/v1.1.7...HEAD
+[1.1.7]: https://github.com/zoologov/horizon-tracker/releases/tag/v1.1.7
 [1.1.6]: https://github.com/zoologov/horizon-tracker/releases/tag/v1.1.6
 [1.1.5]: https://github.com/zoologov/horizon-tracker/releases/tag/v1.1.5
 [1.1.4]: https://github.com/zoologov/horizon-tracker/releases/tag/v1.1.4
