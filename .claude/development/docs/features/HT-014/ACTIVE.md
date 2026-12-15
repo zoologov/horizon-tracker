@@ -1,13 +1,13 @@
 # ACTIVE: HT-014 — Confirm sign-out and deliver run reports
 
 > **Last updated:** 2026-12-15
-> **Phase:** Release
+> **Phase:** Completed — released as v1.1.7 on 2026-12-15
 
 ---
 
 ## Current Bead
 
-**Bead:** ht-51k — PR #31 merged, preparing v1.1.7
+**Bead:** ht-51k — closed with all 23 child tasks complete
 **Goal:** Recover a fresh sign-out verdict and retry safe report deliveries.
 **Done when:** The approved scenarios pass together, review and documentation are complete, and the owner has verified a separately authorised live run.
 
@@ -21,10 +21,12 @@
 - [x] Isolated Linux tests used a local fixture with external networking disabled. All four timing controls passed in three final targeted rounds.
 - [x] Checked the scheduled outcome before staging d158cf1. The scheduled run skipped an absent session. Its notification failed.
 - [x] Corrected the Fullscreen permission check after the failed live run. Independent testing covered hidden controls, interrupted input, post-dispatch loss and ambiguous prompts.
-- [x] Final independent review returned OK after two correction loops. Documentation reflects fixture evidence only.
+- [x] Final independent review returned OK after two correction loops. The review used local fixtures.
 - [x] Staged b056212 outside the production checkout with owner approval. Verified the existing session ended within one application attempt. The owner received the fallback text.
 - [x] PR #31 merged at `5806f63` after all eight checks passed. The owner authorised release v1.1.7.
-- [ ] Merge the separate release PR after CI, tag its merge commit and verify deployment, packages and documentation.
+- [x] The owner confirmed the staged checkout in the external attendance system.
+- [x] [PR #32](https://github.com/zoologov/horizon-tracker/pull/32) passed CI and merged at `e421672`. The annotated tag [v1.1.7](https://github.com/zoologov/horizon-tracker/releases/tag/v1.1.7) points to this commit.
+- [x] Verified the deployment, release archives, notes and published documentation.
 
 ## Results
 
@@ -51,6 +53,20 @@
 | ht-6rq | Done | Independent verdict OK for the complete correction range. |
 
 ## Notes
+
+### Release verification on 2026-12-15
+
+The [Release workflow](https://github.com/zoologov/horizon-tracker/actions/runs/49597893478)
+succeeded on its third attempt after timeouts fetching the source and build dependencies.
+Only verified Git objects were staged on the host. Actions installed the release.
+[CI on main](https://github.com/zoologov/horizon-tracker/actions/runs/49597710610)
+passed after retrying a browser dependency installation.
+
+The host reported version 1.1.7 at `e421672`. All five probe checks passed.
+The bot and both schedule timers were active and enabled. The published wheel and
+source archive matched their SHA-256 digests and package metadata. The release
+notes matched the changelog. All 48 checked portal assets loaded and all 13
+declared contracts were confirmed. The live checkout below preceded deployment.
 
 ### Staged b056212 checkout on 2026-12-15
 

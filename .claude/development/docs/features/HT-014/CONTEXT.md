@@ -133,9 +133,9 @@ The interruption safeguards passed their controls. Re-review found a further los
 
 After the Enter dispatch, confirmed page loss or navigation during guard inspection can continue into read-only broker confirmation. An explicitly blocked Enter and unrelated live-page errors remain failures. The deadline and single login allowance are unchanged.
 
-The tester verified the post-dispatch transition with sixteen independent probes. The full isolated Docker run of 951b9e2 passed 2,199 checks with 11 skips for tooling and 98.68% branch-aware coverage. All eleven tool checks passed on macOS. A new live run is still outstanding.
+The tester verified the post-dispatch transition with sixteen independent probes. The full isolated Docker run of 951b9e2 passed 2,199 checks with 11 skips for tooling and 98.68% branch-aware coverage. All eleven tool checks passed on macOS. At this checkpoint the corrected candidate still awaited live verification.
 
-Re-review ht-6rq found no blockers after verifying the post-dispatch page loss fix. The outcome of the earlier real trial remains a failure until a separately authorised trial of this correction proves otherwise.
+Re-review ht-6rq found no blockers after verifying the post-dispatch page loss fix. The owner subsequently authorised a separate checkout-only trial of the correction.
 
 The documentation handover covers the permission grant, client dismissal, post-Enter loss and broker verdict as distinct observations. The owner-approved d158cf1 live trial failed. The subsequent checkout-only trial is recorded below.
 
@@ -144,10 +144,11 @@ The documentation handover covers the permission grant, client dismissal, post-E
 The approved checkout-only trial confirmed a missing session through the fresh broker
 list and the immediate status read after one route timeout. One recovery login was
 sufficient. No second desktop open or outer retry occurred. The owner received the
-fallback text after two photo connection errors. The test did not change production.
+fallback text after two photo connection errors and confirmed the checkout in
+the external attendance system. The test left the installed release unchanged.
 
 ## Current Phase
 
-- **Phase:** Release
-- **Current bead:** ht-51k — PR #31 merged, preparing v1.1.7
-- **Blockers:** The owner approved publication. The release PR and the tag must pass their respective CI checks.
+- **Phase:** Completed — [v1.1.7](https://github.com/zoologov/horizon-tracker/releases/tag/v1.1.7) shipped on 2026-12-15 after PRs #31 and #32.
+- **Current bead:** ht-51k closed with all 23 children and both PR gates closed.
+- **Blockers:** None. [Release verification](ACTIVE.md#release-verification-on-2026-12-15) covers the deployed commit `e421672`.
