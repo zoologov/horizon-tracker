@@ -1,0 +1,10 @@
+[Unit]
+Description=Check the tracker host every ten minutes
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=10min
+AccuracySec=15s
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,16 @@
+[Unit]
+Description=Check Horizon resource usage, backups and scheduled completions
+After=ht-state-backup.timer
+
+[Service]
+Type=oneshot
+User=horizon
+Group=horizon
+ExecStart=/usr/bin/python3 -I /usr/local/libexec/ht-check-host
+TimeoutStartSec=45
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes

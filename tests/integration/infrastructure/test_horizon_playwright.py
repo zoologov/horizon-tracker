@@ -1629,12 +1629,14 @@ def test_the_paint_is_judged_on_the_composited_frame_not_the_surfaces_bitmap(
 
 
 def test_a_frame_a_dialog_came_into_is_discarded_and_sampled_again(
-    client: PlaywrightHorizonClient,
+    make_client: Callable[..., PlaywrightHorizonClient],
     portal: Portal,
     artifacts: RecordingArtifacts,
     photographed: list[str],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    # Allow two full screenshot and decode cycles on a two-core Linux host.
+    client = make_client(timeouts=replace(FAST, desktop_paint_ms=PAINT_WAIT_MS))
     client.login()
     client.open_desktop(DESKTOP)
     paint_remote_surface(client, "rgb({}, {}, {})".format(*DESKTOP_BLUE))

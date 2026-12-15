@@ -1,0 +1,18 @@
+[Unit]
+Description=Encrypt the Horizon absence store
+After=local-fs.target
+
+[Service]
+Type=oneshot
+User=horizon
+Group=horizon
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/backups/horizon-tracker
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+ExecStart=/usr/local/libexec/ht-state-backup
+TimeoutStartSec=60

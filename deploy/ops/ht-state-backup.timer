@@ -1,0 +1,9 @@
+[Unit]
+Description=Back up Horizon state nightly
+
+[Timer]
+OnCalendar=*-*-* 02:15:00 Europe/Moscow
+Persistent=yes
+
+[Install]
+WantedBy=timers.target

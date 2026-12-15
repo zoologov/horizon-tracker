@@ -182,7 +182,7 @@ The owner cuts releases.
    - the GitHub Release `vX.Y.Z` exists, its notes are the change log section, and its assets
      are one wheel and one sdist;
    - the `deploy` job's summary names the tag, the version and the commit, and shows the
-     answer of `horizon probe` and the timers;
+     status of `horizon probe` and the timers;
    - on the host, `ht --version` prints `horizon, version X.Y.Z` and `ht probe` answers
      `settings: ok`, `portal: ok` and `chrome: ok` (the `ht` wrapper is section 4.2 of the
      [deployment guide](deployment.md#42-running-horizon-by-hand));
